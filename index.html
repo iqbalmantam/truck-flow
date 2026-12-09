@@ -135,11 +135,18 @@ h1,h2,h3,p{margin:0}
 /* ---------- login ---------- */
 .login-wrap{display:grid;gap:22px;padding:22px 0 8px;max-width:980px;margin:0 auto}
 @media(min-width:900px){.login-wrap{grid-template-columns:1.05fr .95fr;gap:48px;align-items:center;padding-top:56px}}
-.hero h1{font-family:var(--fd);font-size:clamp(40px,9vw,64px);line-height:.98;letter-spacing:-.005em;text-wrap:balance}
-.hero p{color:var(--muted);margin-top:12px;max-width:44ch;font-size:17px}
-.lane{position:relative;display:flex;justify-content:space-between;margin-top:26px;padding:0 4px;max-width:460px}
+.console{display:inline-block;background:linear-gradient(160deg,var(--head2),var(--head));color:#fff;border-radius:var(--r-lg);padding:16px 24px 18px;min-width:min(100%,360px);box-shadow:var(--sh2),0 0 0 1px rgba(255,255,255,.06) inset;position:relative;overflow:hidden}
+.console::after{content:"";position:absolute;left:0;right:0;bottom:0;height:6px;background:repeating-linear-gradient(115deg,var(--amber) 0 14px,#0c1a2e 14px 28px)}
+.c-label{font-size:12px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:#a9bad2}
+.clock{font-family:var(--fd);font-weight:700;font-size:clamp(76px,22vw,112px);line-height:.95;letter-spacing:.01em;margin:2px 0 4px}
+.clock i{font-style:normal;color:var(--amber);animation:blink 1s steps(1) infinite}
+@keyframes blink{50%{opacity:.25}}
+.c-meta{display:flex;flex-wrap:wrap;gap:2px 14px;font-size:15px;color:#d5deec;padding-bottom:6px}
+.c-shift{color:var(--amber);font-weight:600}
+.lane{position:relative;display:flex;justify-content:space-between;margin-top:30px;padding:0 4px;max-width:440px}
 .lane::before{content:"";position:absolute;left:14px;right:14px;top:21px;height:4px;border-radius:3px;background:repeating-linear-gradient(90deg,var(--line2) 0 10px,transparent 10px 18px)}
 .st{position:relative;display:grid;justify-items:center;gap:6px;font-size:12px;color:var(--muted);font-weight:600;z-index:1}
+.st small{font-size:12px;font-weight:500;color:var(--muted);margin-top:-5px}
 .st b{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:var(--card);border:3px solid var(--line2);font-family:var(--fd);font-size:16px;color:var(--muted);margin-top:6px;transition:.3s}
 .hero.go .st b{animation:lit .35s forwards;animation-delay:calc(var(--i)*.5s + .3s)}
 @keyframes lit{to{background:var(--c);border-color:var(--c);color:#fff;transform:scale(1.08)}}
@@ -1156,10 +1163,13 @@ function showLogin(msg) {
   $('#view').innerHTML = `
     <div class="login-wrap">
     <section class="hero" id="hero" aria-label="Tentang TRCM">
-      <h1>Satu barcode untuk setiap truk.</h1>
-      <p>Dari appointment sampai truk keluar, setiap langkah tercatat otomatis di Google Sheets.</p>
+      <div class="console">
+        <div class="c-label">Gate control</div>
+        <div class="clock" id="clk" aria-label="Jam sekarang WIB">--:--</div>
+        <div class="c-meta"><span id="cdate">-</span><span class="c-shift" id="cshift">-</span></div>
+      </div>
       <div class="lane" aria-hidden="true"><span class="lane-truck">${icon('truck')}</span>
-        ${[['Plan','blue'],['Ticket','green'],['Loading','orange'],['Selesai','teal'],['Keluar','purple']].map((x,i)=>`<span class="st" style="--i:${i};--c:var(--${x[1]})"><b>${i+1}</b>${x[0]}</span>`).join('')}
+        ${[['Plan','Admin','blue'],['Ticket','Security','green'],['Loading','Checker','orange'],['Selesai','Checker','teal'],['Keluar','Security','purple']].map((x,i)=>`<span class="st" style="--i:${i};--c:var(--${x[2]})"><b>${i+1}</b>${x[0]}<small>${x[1]}</small></span>`).join('')}
       </div>
     </section>
     <form class="login" id="formLogin" novalidate>
@@ -1176,8 +1186,19 @@ function showLogin(msg) {
       <button class="btn btn-block" id="loginBtn" type="submit">Masuk</button>
     </form></div>`;
   requestAnimationFrame(() => { const h = $('#hero'); if (h) h.classList.add('go'); });
+  tickClock(); clearInterval(S.clk); S.clk = setInterval(tickClock, 1000);
   $('#demoBar').hidden = S.mode !== 'demo';
   syncPin();
+}
+function tickClock() {
+  const el = $('#clk');
+  if (!el) { clearInterval(S.clk); return; }
+  const now = new Date(), o = { timeZone: 'Asia/Jakarta' };
+  const hm = new Intl.DateTimeFormat('id-ID', { ...o, hour: '2-digit', minute: '2-digit', hour12: false }).format(now).replace('.', ':');
+  const h = parseInt(hm.slice(0, 2), 10);
+  el.innerHTML = hm.slice(0, 2) + '<i>:</i>' + hm.slice(3, 5);
+  $('#cdate').textContent = new Intl.DateTimeFormat('id-ID', { ...o, weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(now);
+  $('#cshift').textContent = (h >= 6 && h < 14 ? 'Shift pagi' : h >= 14 && h < 22 ? 'Shift siang' : 'Shift malam') + ' · WIB';
 }
 function syncPin() {
   const r = ($('input[name=role]:checked') || {}).value;
