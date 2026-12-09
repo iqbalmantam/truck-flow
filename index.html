@@ -1,0 +1,1193 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d1b2e">
+<meta name="description" content="TRCM - Warehouse Truck Flow: appointment, ticket barcode, loading dan truck out.">
+<title>TRCM - Warehouse Truck Flow</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@600;700&family=IBM+Plex+Mono:wght@500&display=swap">
+<style>
+:root{
+  --ink:#0d1b2e; --ink2:#2b3b52; --muted:#53647c; --line:#d5dde9; --bg:#e9eef5; --card:#fff;
+  --focus:#1d4ed8; --amber:#ffb703;
+  --blue:#1d4ed8;   --blue-t:#e3ecff;
+  --green:#15803d;  --green-t:#dcf5e5;
+  --orange:#c2410c; --orange-t:#ffe9d6;
+  --teal:#0f766e;   --teal-t:#d5f3ee;
+  --purple:#6d28d9; --purple-t:#ece4ff;
+  --red:#b42318;    --red-t:#fde7e4;
+  --gray:#475467;   --gray-t:#eceff3;
+  --r:14px;
+  --fd:'Barlow Condensed','Arial Narrow',system-ui,sans-serif;
+  --fb:'Barlow',system-ui,-apple-system,'Segoe UI',sans-serif;
+  --fm:'IBM Plex Mono',ui-monospace,Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--fb);font-size:16px;line-height:1.5;min-height:100dvh;padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+button,input,select{font:inherit;color:inherit}
+h1,h2,h3,p{margin:0}
+[hidden]{display:none!important}
+:focus-visible{outline:3px solid var(--focus);outline-offset:2px;border-radius:6px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.ic{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+
+/* ---------- header ---------- */
+.top{background:var(--ink);color:#fff;position:sticky;top:0;z-index:30;padding-top:env(safe-area-inset-top)}
+.top-in{max-width:1080px;margin:0 auto;padding:10px 16px;display:flex;align-items:center;gap:12px}
+.brand{display:flex;align-items:center;gap:10px;margin-right:auto;min-width:0}
+.mark{width:40px;height:40px;border-radius:10px;background:var(--amber);color:var(--ink);display:grid;place-items:center;flex:none}
+.mark .ic{width:24px;height:24px;stroke-width:2.2}
+.brand b{font-family:var(--fd);font-size:26px;letter-spacing:.06em;line-height:1;display:block}
+.brand small{display:block;font-size:12px;color:#aebcd2;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;padding:5px 10px;border-radius:99px;background:#1c2d47;color:#d9e3f2;white-space:nowrap}
+.pill i{width:8px;height:8px;border-radius:50%;background:#4ade80}
+.pill.off i{background:#f87171}
+.pill.demo i{background:var(--amber)}
+.me{display:flex;align-items:center;gap:8px}
+.me-name{font-size:13px;line-height:1.2;text-align:right;max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.me-name small{display:block;color:#aebcd2;font-size:12px}
+.hbtn{width:44px;height:44px;border-radius:10px;border:0;background:#1c2d47;color:#fff;display:grid;place-items:center;cursor:pointer}
+.hbtn:hover{background:#27406a}
+.demo-bar{background:#fff4d6;color:#5a3d00;font-size:13px;text-align:center;padding:6px 12px}
+.demo-bar button{background:none;border:0;color:inherit;text-decoration:underline;cursor:pointer;padding:6px 4px}
+
+@media(max-width:639px){
+  .top-in{gap:8px;padding:10px 12px}
+  .brand small{display:none}
+  .pill{padding:8px}
+  #syncTxt{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+  .me-name{max-width:88px}
+}
+/* ---------- route rail ---------- */
+.wrap{max-width:1080px;margin:0 auto;padding:0 16px}
+.rail{margin-top:16px}
+.rail ol{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(5,1fr);gap:6px;position:relative}
+.rail ol::before{content:"";position:absolute;left:10%;right:10%;top:22px;height:3px;background:repeating-linear-gradient(90deg,#9fb0c8 0 8px,transparent 8px 14px);z-index:0}
+.node{position:relative;z-index:1;text-align:center;background:var(--card);border-radius:12px;padding:8px 2px 8px;border:2px solid transparent;box-shadow:0 1px 2px rgba(13,27,46,.08)}
+.node .num{width:28px;height:28px;border-radius:50%;background:var(--c);color:#fff;font-family:var(--fd);font-weight:700;font-size:17px;display:grid;place-items:center;margin:0 auto 2px;box-shadow:0 0 0 4px var(--bg)}
+.node .cnt{display:block;font-family:var(--fd);font-weight:700;font-size:30px;line-height:1.05;color:var(--c)}
+.node .nm{display:block;font-weight:600;font-size:13px;line-height:1.15}
+.node .who{display:block;font-size:12px;color:var(--muted);line-height:1.2}
+.node .full{display:none}
+.node.mine{border-color:var(--c);background:var(--ct)}
+.n1{--c:var(--blue);--ct:var(--blue-t)} .n2{--c:var(--green);--ct:var(--green-t)} .n3{--c:var(--orange);--ct:var(--orange-t)}
+.n4{--c:var(--teal);--ct:var(--teal-t)} .n5{--c:var(--purple);--ct:var(--purple-t)}
+.rail.enter .node{animation:pop .45s cubic-bezier(.2,.8,.3,1) both;animation-delay:calc(var(--i)*70ms)}
+@keyframes pop{from{opacity:0;transform:translateY(10px) scale(.94)}to{opacity:1;transform:none}}
+@media(min-width:640px){.node .full{display:block}.node .short{display:none}.node .nm{font-size:15px}.node .cnt{font-size:34px}.rail ol{gap:12px}}
+
+/* ---------- login ---------- */
+.login{max-width:560px;margin:0 auto;padding:28px 0 12px}
+.login h1{font-family:var(--fd);font-size:40px;line-height:1.05;letter-spacing:.01em}
+.login .lead{color:var(--muted);margin:6px 0 20px}
+.roles{border:0;padding:0;margin:0 0 16px;display:grid;gap:10px}
+.roles legend{font-weight:600;margin-bottom:8px;padding:0}
+.role{display:block;position:relative}
+.role input{position:absolute;opacity:0;inset:0;cursor:pointer;width:100%;height:100%;margin:0}
+.role-c{display:flex;gap:14px;align-items:center;background:var(--card);border:2px solid var(--line);border-radius:var(--r);padding:14px;min-height:72px}
+.role-c .ri{width:48px;height:48px;border-radius:12px;display:grid;place-items:center;background:var(--rt);color:var(--rc);flex:none}
+.role-c .ri .ic{width:26px;height:26px}
+.role-c b{font-family:var(--fd);font-size:24px;line-height:1.1;display:block}
+.role-c span{font-size:14px;color:var(--muted);display:block;line-height:1.3}
+.role input:checked + .role-c{border-color:var(--rc);box-shadow:0 0 0 3px var(--rt)}
+.role input:focus-visible + .role-c{outline:3px solid var(--focus);outline-offset:2px}
+.r-admin{--rc:var(--blue);--rt:var(--blue-t)} .r-security{--rc:var(--green);--rt:var(--green-t)} .r-checker{--rc:var(--orange);--rt:var(--orange-t)}
+.field{display:block;margin-bottom:14px}
+.field>span{display:block;font-weight:600;font-size:14px;margin-bottom:6px}
+.field em{font-style:normal;color:var(--muted);font-weight:400}
+.inp{width:100%;min-height:48px;padding:10px 14px;border:2px solid var(--line);border-radius:12px;background:#fff;font-size:16px}
+.inp:focus{border-color:var(--focus);outline:0;box-shadow:0 0 0 3px #c7d8ff}
+.inp.mono{font-family:var(--fm);letter-spacing:.02em}
+.err{background:var(--red-t);color:var(--red);border-radius:10px;padding:10px 12px;font-size:14px;margin-bottom:12px;font-weight:500}
+
+/* ---------- buttons ---------- */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 18px;border:0;border-radius:12px;background:var(--ink);color:#fff;font-weight:600;cursor:pointer;transition:transform .08s,filter .15s}
+.btn:hover{filter:brightness(1.12)}
+.btn:active{transform:scale(.98)}
+.btn[disabled]{opacity:.55;cursor:progress}
+.btn-block{width:100%}
+.btn-sm{min-height:44px;padding:0 14px;font-size:14px}
+.btn-blue{background:var(--blue)} .btn-green{background:var(--green)} .btn-orange{background:var(--orange)} .btn-teal{background:var(--teal)} .btn-purple{background:var(--purple)}
+.btn-ghost{background:#fff;color:var(--ink);border:2px solid var(--line)}
+.btn-ghost:hover{filter:none;border-color:var(--ink2)}
+.btn-danger-ghost{background:#fff;color:var(--red);border:2px solid #f1c3be}
+.ibtn{width:48px;min-height:48px;border-radius:12px;border:2px solid var(--line);background:#fff;display:grid;place-items:center;cursor:pointer;flex:none}
+.ibtn:hover{border-color:var(--ink2)}
+
+/* ---------- tabs ---------- */
+.tabs{position:fixed;left:0;right:0;bottom:0;z-index:30;background:#fff;border-top:1px solid var(--line);display:flex;padding:6px 8px calc(6px + env(safe-area-inset-bottom));gap:6px;justify-content:center}
+.tab{flex:1;max-width:220px;min-height:54px;border:0;background:none;border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:13px;font-weight:600;color:var(--muted);cursor:pointer}
+.tab[aria-current="page"]{background:var(--ink);color:#fff}
+@media(min-width:900px){
+  body{padding-bottom:40px}
+  .tabs{position:static;border:0;background:none;padding:16px 0 0;justify-content:flex-start;max-width:1080px;margin:0 auto}
+  .tab{flex:none;flex-direction:row;gap:8px;padding:0 18px;min-height:46px;background:#fff;font-size:15px;border:2px solid var(--line)}
+  .tab[aria-current="page"]{border-color:var(--ink)}
+}
+
+/* ---------- panels ---------- */
+main{padding-top:16px}
+.panel{background:var(--card);border-radius:var(--r);padding:16px;box-shadow:0 1px 2px rgba(13,27,46,.08);margin-bottom:16px}
+.panel-h{display:flex;gap:12px;align-items:center;margin-bottom:14px}
+.panel-h h2,.list-h h2,.col h2{font-family:var(--fd);font-size:26px;line-height:1.1}
+.panel-h p{font-size:14px;color:var(--muted);line-height:1.3}
+.step-num{width:38px;height:38px;border-radius:50%;background:var(--c);color:#fff;font-family:var(--fd);font-weight:700;font-size:22px;display:grid;place-items:center;flex:none}
+.grid2{display:grid;gap:16px}
+@media(min-width:900px){.grid2{grid-template-columns:1fr 1fr;align-items:start}}
+
+/* plate */
+.plate{display:inline-block;background:#fff;color:#111;border:2px solid #111;border-bottom-width:5px;border-radius:7px;padding:1px 10px 0;font-family:var(--fd);font-weight:700;font-size:22px;letter-spacing:.07em;line-height:1.25;white-space:nowrap}
+.plate.xl{font-size:44px;padding:2px 18px 0;border-radius:10px;border-width:3px;border-bottom-width:8px}
+
+/* badges */
+.badge{display:inline-flex;align-items:center;gap:5px;font-size:13px;font-weight:600;padding:3px 10px 3px 8px;border-radius:99px;line-height:1.4;white-space:nowrap}
+.badge .ic{width:15px;height:15px}
+.b-blue{background:var(--blue-t);color:var(--blue)} .b-green{background:var(--green-t);color:var(--green)} .b-orange{background:var(--orange-t);color:var(--orange)}
+.b-teal{background:var(--teal-t);color:var(--teal)} .b-purple{background:var(--purple-t);color:var(--purple)} .b-gray{background:var(--gray-t);color:var(--gray)} .b-red{background:var(--red-t);color:var(--red)}
+.mono{font-family:var(--fm);font-weight:500}
+.muted{color:var(--muted)}
+
+/* stats / kpi */
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:16px}
+.stat{background:var(--card);border-radius:var(--r);padding:12px 14px;border-left:6px solid var(--c);box-shadow:0 1px 2px rgba(13,27,46,.08)}
+.stat b{display:block;font-family:var(--fd);font-size:38px;line-height:1;color:var(--c)}
+.stat span{font-size:13px;color:var(--muted);line-height:1.2;display:block;margin-top:2px}
+
+/* date bar */
+.datebar{display:flex;gap:8px;align-items:center;margin-bottom:14px}
+.datebar .inp{min-width:0;flex:1;font-weight:600}
+
+/* list rows */
+.list-h{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
+.row{display:grid;gap:6px 12px;padding:12px 0;border-top:1px solid var(--line);grid-template-columns:auto 1fr;align-items:center}
+.row:first-of-type{border-top:0}
+.row .c-time{font-family:var(--fd);font-weight:700;font-size:22px;color:var(--muted)}
+.row .c-info{grid-column:1/-1;line-height:1.3}
+.row .c-info strong{display:block}
+.row .c-info span{font-size:14px;color:var(--muted)}
+.row .c-status{grid-column:1/-1;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.row .c-act{grid-column:1/-1;display:flex;gap:8px;justify-content:flex-end}
+.row.cancelled .c-info,.row.cancelled .plate{opacity:.5;text-decoration:line-through}
+@media(min-width:760px){
+  .row{grid-template-columns:64px 170px 1fr 230px auto}
+  .row .c-info,.row .c-status,.row .c-act{grid-column:auto}
+}
+.empty{text-align:center;color:var(--muted);padding:26px 10px;font-size:15px}
+.empty .ic{width:30px;height:30px;display:block;margin:0 auto 6px;opacity:.6}
+
+/* scan */
+.scanform label{display:block;font-weight:600;font-size:14px;margin-bottom:6px}
+.scan-row{display:flex;gap:8px;margin-bottom:10px}
+.scan-row .inp{font-family:var(--fm);font-size:17px;text-transform:uppercase}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:6px;background:var(--gray-t);padding:5px;border-radius:14px;margin-bottom:16px}
+.seg button{min-height:52px;border:0;border-radius:10px;background:none;font-weight:600;cursor:pointer;display:flex;gap:8px;align-items:center;justify-content:center;color:var(--ink2)}
+.seg button[aria-pressed="true"]{background:#fff;color:var(--c);box-shadow:0 1px 3px rgba(13,27,46,.2)}
+.result{border-radius:12px;padding:14px;margin-top:14px;animation:rise .25s ease both}
+@keyframes rise{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.result.ok{background:var(--green-t);border:2px solid #86d4a2}
+.result.bad{background:var(--red-t);border:2px solid #f1a9a2;color:#7a1810}
+.result-top{display:flex;align-items:center;gap:8px;font-weight:700;font-size:18px;margin-bottom:8px}
+.result.ok .result-top{color:var(--green)}
+.result-body{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;font-size:14px}
+.result p{font-size:15px}
+.q-h{display:flex;justify-content:space-between;align-items:baseline;margin:20px 0 6px}
+.q-h h3{font-family:var(--fd);font-size:21px}
+.q-h span{font-size:13px;color:var(--muted)}
+.q-item{display:flex;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.q-item .q-i{flex:1;min-width:0;line-height:1.3}
+.q-item .q-i small{display:block;color:var(--muted);font-size:13px;line-height:1.3;margin-top:2px}
+
+/* search */
+.search{position:relative;margin-bottom:8px}
+.search .ic{position:absolute;left:14px;top:14px;color:var(--muted)}
+.search .inp{padding-left:44px}
+details.fold{border-top:1px solid var(--line);margin-top:6px}
+details.fold summary{list-style:none;cursor:pointer;min-height:52px;display:flex;align-items:center;gap:8px;font-weight:600}
+details.fold summary::-webkit-details-marker{display:none}
+details.fold[open] summary .chev{transform:rotate(90deg)}
+.chev{transition:transform .15s}
+.hint{background:var(--blue-t);color:#143a99;border-radius:10px;padding:10px 12px;font-size:14px;margin-bottom:12px;display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+
+/* board */
+.kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:16px}
+.kpi{background:var(--card);border-radius:var(--r);padding:10px 12px;box-shadow:0 1px 2px rgba(13,27,46,.08)}
+.kpi b{display:block;font-family:var(--fd);font-size:26px;line-height:1.1}
+.kpi span{font-size:12px;color:var(--muted);line-height:1.2;display:block}
+.board{display:grid;gap:14px}
+@media(min-width:900px){.board{grid-template-columns:repeat(4,1fr);align-items:start}}
+.col{background:#dfe6f0;border-radius:var(--r);padding:10px}
+.col h2{display:flex;align-items:center;gap:8px;font-size:21px;margin:2px 2px 8px;color:var(--c)}
+.col h2 .n{margin-left:auto;background:var(--c);color:#fff;border-radius:99px;min-width:30px;text-align:center;font-size:17px;padding:0 8px}
+.tk{display:block;width:100%;text-align:left;background:var(--card);border:0;border-radius:12px;padding:10px 12px;margin-bottom:8px;cursor:pointer;box-shadow:0 1px 2px rgba(13,27,46,.1);border-left:5px solid var(--c)}
+.tk:hover{box-shadow:0 4px 12px rgba(13,27,46,.16)}
+.tk-top{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px}
+.tk-id{font-family:var(--fm);font-size:12px;color:var(--muted)}
+.tk-in{font-size:14px;line-height:1.3}
+.tk-in span{color:var(--muted)}
+.tk-time{margin-top:6px;font-size:13px;font-weight:600;color:var(--c);display:flex;gap:6px;align-items:center}
+.tk-time .ic{width:15px;height:15px}
+.c-green{--c:var(--green)} .c-orange{--c:var(--orange)} .c-teal{--c:var(--teal)} .c-purple{--c:var(--purple)} .c-blue{--c:var(--blue)}
+.col .none{font-size:14px;color:var(--muted);text-align:center;padding:14px 4px}
+
+/* dialogs */
+dialog{border:0;padding:0;border-radius:20px 20px 0 0;width:100%;max-width:520px;margin:auto auto 0;background:var(--card);color:var(--ink);max-height:92dvh;overflow:auto;box-shadow:0 -10px 40px rgba(13,27,46,.35)}
+dialog[open]{animation:sheet .22s cubic-bezier(.2,.8,.3,1)}
+dialog::backdrop{background:rgba(13,27,46,.6)}
+@keyframes sheet{from{transform:translateY(40px);opacity:0}to{transform:none;opacity:1}}
+@media(min-width:640px){dialog{margin:auto;border-radius:20px}}
+.dlg-h{display:flex;align-items:center;justify-content:space-between;padding:14px 16px;border-bottom:1px solid var(--line);position:sticky;top:0;background:#fff;z-index:1}
+.dlg-h h2{font-family:var(--fd);font-size:26px;line-height:1.1}
+.dlg-b{padding:16px}
+.dlg-f{display:flex;gap:10px;justify-content:flex-end;padding:0 16px 16px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+#reader{width:100%;min-height:240px;background:#000;border-radius:12px;overflow:hidden}
+.cam-note{font-size:14px;color:var(--muted);margin-top:10px}
+
+/* gate pass */
+.pass{background:#fff;border:2px solid var(--ink);border-radius:14px;padding:14px 16px 16px;position:relative;margin-bottom:14px}
+.pass::before,.pass::after{content:"";position:absolute;width:22px;height:22px;border-radius:50%;background:var(--card);border:2px solid var(--ink);top:calc(var(--perf,62%) - 11px)}
+.pass::before{left:-13px;clip-path:inset(0 0 0 50%)} .pass::after{right:-13px;clip-path:inset(0 50% 0 0)}
+.pass-top{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:10px}
+.pass-top b{font-family:var(--fd);font-size:22px;letter-spacing:.08em}
+.pass-top small{font-size:12px;color:var(--muted)}
+.pass-plate{text-align:center;margin:6px 0 12px}
+.pass dl{margin:0 0 12px;display:grid;grid-template-columns:1fr 1fr;gap:8px 12px}
+.pass dt{font-size:12px;color:var(--muted);line-height:1.2}
+.pass dd{margin:0;font-weight:600;line-height:1.25;word-break:break-word}
+.pass .perf{border-top:3px dashed var(--ink);margin:4px -16px 14px}
+.pass .bc{text-align:center}
+.pass .bc svg{max-width:100%;height:78px;display:block;margin:0 auto}
+.pass-id{font-family:var(--fm);text-align:center;font-size:17px;margin-top:6px;letter-spacing:.04em}
+.pass-note{text-align:center;font-size:12px;color:var(--muted);margin-top:8px}
+.tl{list-style:none;margin:0 0 14px;padding:0}
+.tl li{display:grid;grid-template-columns:22px 1fr auto;gap:8px;align-items:center;padding:6px 0;font-size:14px}
+.tl .dot{width:14px;height:14px;border-radius:50%;border:3px solid var(--line);background:#fff;margin-left:4px}
+.tl .done .dot{background:var(--c);border-color:var(--c)}
+.tl .t{font-family:var(--fm);font-size:13px;color:var(--muted)}
+.tl .pend{color:var(--muted)}
+.dur{background:var(--gray-t);border-radius:10px;padding:8px 12px;font-size:14px;display:flex;flex-wrap:wrap;gap:4px 16px;margin-bottom:14px}
+
+/* toast */
+.toast{position:fixed;left:50%;bottom:calc(92px + env(safe-area-inset-bottom));transform:translate(-50%,20px);background:var(--ink);color:#fff;padding:12px 18px;border-radius:12px;font-weight:500;z-index:60;opacity:0;pointer-events:none;transition:.22s;max-width:min(92vw,460px);display:flex;gap:10px;align-items:center}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+.toast.bad{background:var(--red)}
+@media(min-width:900px){.toast{bottom:28px}}
+
+.spin{width:18px;height:18px;border:3px solid rgba(255,255,255,.4);border-top-color:#fff;border-radius:50%;animation:sp .7s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-delay:0ms!important;transition-duration:.01ms!important}}
+
+/* print: hanya gate pass */
+@media print{
+  @page{size:80mm auto;margin:4mm}
+  body{background:#fff;padding:0}
+  body>*:not(#dlgTicket){display:none!important}
+  #dlgTicket{position:static;display:block;box-shadow:none;max-width:none;width:100%;overflow:visible;animation:none}
+  #dlgTicket .noprint{display:none!important}
+  #dlgTicket .dlg-b{padding:0}
+  .pass{border-radius:0;margin:0}
+  .pass::before,.pass::after{display:none}
+}
+</style>
+</head>
+<body>
+
+<!-- ikon -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <symbol id="i-truck" viewBox="0 0 24 24"><path d="M2.5 6.5h11v10h-11zM13.5 9.5h4l3 3.5v3.5h-7"/><circle cx="7" cy="17.5" r="1.9"/><circle cx="17" cy="17.5" r="1.9"/></symbol>
+  <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></symbol>
+  <symbol id="i-ticket" viewBox="0 0 24 24"><path d="M3 9a2 2 0 0 0 0 6v3h18v-3a2 2 0 0 1 0-6V6H3z"/><path d="M14 6v12" stroke-dasharray="2 2.4"/></symbol>
+  <symbol id="i-scan" viewBox="0 0 24 24"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><path d="M8 9v6M12 9v6M16 9v6"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 5l12 7-12 7z"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-exit" viewBox="0 0 24 24"><path d="M9 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h4M15 8l4 4-4 4M19 12H9"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14-4M4 5v4h4M4 13a8 8 0 0 0 14 4M20 19v-4h-4"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-print" viewBox="0 0 24 24"><path d="M7 9V4h10v5M7 17H5a1 1 0 0 1-1-1v-5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v5a1 1 0 0 1-1 1h-2"/><rect x="7" y="14" width="10" height="6"/></symbol>
+  <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.5"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="i-box" viewBox="0 0 24 24"><path d="M3 7l9-4 9 4v10l-9 4-9-4z"/><path d="M3 7l9 4 9-4M12 11v10"/></symbol>
+  <symbol id="i-board" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15 4v16"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.5-4.5"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17h.01"/></symbol>
+  <symbol id="i-left" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+  <symbol id="i-right" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol>
+</svg>
+
+<header class="top">
+  <div class="top-in">
+    <div class="brand">
+      <div class="mark"><svg class="ic"><use href="#i-truck"/></svg></div>
+      <div><b>TRCM</b><small>Warehouse Truck Flow</small></div>
+    </div>
+    <span class="pill" id="sync" hidden><i></i><span id="syncTxt">-</span></span>
+    <div class="me" id="me" hidden>
+      <div class="me-name"><span id="meName"></span><small id="meRole"></small></div>
+      <button class="hbtn" data-act="refresh" aria-label="Muat ulang data" title="Muat ulang"><svg class="ic"><use href="#i-refresh"/></svg></button>
+      <button class="hbtn" data-act="logout" aria-label="Keluar" title="Keluar"><svg class="ic"><use href="#i-exit"/></svg></button>
+    </div>
+  </div>
+  <div class="demo-bar" id="demoBar" hidden>Mode demo: data hanya tersimpan di browser ini. <button type="button" data-act="reset-demo">Reset data demo</button></div>
+</header>
+
+<div class="wrap">
+  <section class="rail" id="rail" aria-label="Alur proses truk" hidden>
+    <ol>
+      <li class="node n1" style="--i:0"><span class="num">1</span><span class="cnt" id="cnt1">0</span><span class="nm"><span class="full">Appointment</span><span class="short">Plan</span></span><span class="who">Admin</span></li>
+      <li class="node n2" style="--i:1"><span class="num">2</span><span class="cnt" id="cnt2">0</span><span class="nm"><span class="full">Create Ticket</span><span class="short">Ticket</span></span><span class="who">Security</span></li>
+      <li class="node n3" style="--i:2"><span class="num">3</span><span class="cnt" id="cnt3">0</span><span class="nm"><span class="full">Start Loading</span><span class="short">Loading</span></span><span class="who">Checker</span></li>
+      <li class="node n4" style="--i:3"><span class="num">4</span><span class="cnt" id="cnt4">0</span><span class="nm"><span class="full">Finish Loading</span><span class="short">Selesai</span></span><span class="who">Checker</span></li>
+      <li class="node n5" style="--i:4"><span class="num">5</span><span class="cnt" id="cnt5">0</span><span class="nm"><span class="full">Truck Out</span><span class="short">Keluar</span></span><span class="who">Security</span></li>
+    </ol>
+  </section>
+
+  <nav class="tabs" id="tabs" aria-label="Menu utama" hidden></nav>
+
+  <main id="view"><noscript>Aplikasi ini membutuhkan JavaScript.</noscript></main>
+</div>
+
+<!-- Dialog: tambah plan -->
+<dialog id="dlgPlan" aria-labelledby="dlgPlanT">
+  <div class="dlg-h"><h2 id="dlgPlanT">Tambah appointment</h2><button class="ibtn" data-act="close" aria-label="Tutup"><svg class="ic"><use href="#i-x"/></svg></button></div>
+  <form id="formPlan" class="dlg-b" novalidate>
+    <div class="err" id="planErr" role="alert" hidden></div>
+    <div class="two">
+      <label class="field"><span>Tanggal</span><input class="inp" type="date" id="pf-date" required></label>
+      <label class="field"><span>Waktu</span><input class="inp" type="time" id="pf-time" required></label>
+    </div>
+    <label class="field"><span>No plat</span><input class="inp mono" id="pf-plat" required autocomplete="off" autocapitalize="characters" placeholder="B 1234 ABC" maxlength="14"></label>
+    <label class="field"><span>Driver</span><input class="inp" id="pf-driver" required autocomplete="off" maxlength="60" placeholder="Nama driver"></label>
+    <div class="two">
+      <label class="field"><span>Jenis barang</span><input class="inp" id="pf-goods" required autocomplete="off" maxlength="60" list="dlGoods" placeholder="Karton, Palet"></label>
+      <label class="field"><span>Tujuan</span><input class="inp" id="pf-dest" required autocomplete="off" maxlength="60" list="dlDest" placeholder="Gudang A"></label>
+    </div>
+    <datalist id="dlGoods"></datalist><datalist id="dlDest"></datalist>
+    <div class="dlg-f" style="padding:0"><button type="button" class="btn btn-ghost" data-act="close">Batal</button><button type="submit" class="btn btn-blue" id="planSubmit">Simpan plan</button></div>
+  </form>
+</dialog>
+
+<!-- Dialog: ticket / gate pass -->
+<dialog id="dlgTicket" aria-labelledby="dlgTicketT">
+  <div class="dlg-h noprint"><h2 id="dlgTicketT">Ticket</h2><button class="ibtn" data-act="close" aria-label="Tutup"><svg class="ic"><use href="#i-x"/></svg></button></div>
+  <div class="dlg-b" id="ticketBody"></div>
+</dialog>
+
+<!-- Dialog: kamera -->
+<dialog id="dlgCam" aria-labelledby="dlgCamT">
+  <div class="dlg-h"><h2 id="dlgCamT">Scan barcode</h2><button class="ibtn" data-act="close-cam" aria-label="Tutup kamera"><svg class="ic"><use href="#i-x"/></svg></button></div>
+  <div class="dlg-b">
+    <div id="reader"></div>
+    <p class="cam-note" id="camNote">Arahkan kamera ke barcode di ticket. Hasil scan langsung diproses.</p>
+  </div>
+</dialog>
+
+<!-- Dialog: konfirmasi -->
+<dialog id="dlgConfirm" aria-labelledby="dlgConfirmT">
+  <div class="dlg-h"><h2 id="dlgConfirmT">Konfirmasi</h2></div>
+  <div class="dlg-b"><p id="confirmMsg"></p></div>
+  <div class="dlg-f"><button type="button" class="btn btn-ghost" id="confirmNo">Batal</button><button type="button" class="btn" id="confirmYes">Ya</button></div>
+</dialog>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+'use strict';
+/* =====================================================================
+   TRCM - Warehouse Truck Flow  |  Frontend
+   Mode otomatis:
+   - di dalam Apps Script  -> google.script.run
+   - di luar + API_URL diisi -> fetch ke Web App (mis. GitHub Pages)
+   - selain itu            -> DEMO lokal (localStorage)
+   ===================================================================== */
+const API_URL = '';            // isi dengan URL Web App (…/exec) bila frontend di-host di luar Apps Script
+const POLL_MS = 15000;
+const TZ_OFFSET = '+07:00';    // WIB
+const ST = { WAIT: 'Waiting Bongkar', LOADING: 'Sedang Bongkar', DONE: 'Selesai Bongkar', OUT: 'Truck Keluar' };
+
+const STATUS = {
+  'Waiting Bongkar': { k: 'green',  i: 'clock' },
+  'Sedang Bongkar':  { k: 'orange', i: 'box' },
+  'Selesai Bongkar': { k: 'teal',   i: 'check' },
+  'Truck Keluar':    { k: 'purple', i: 'truck' },
+  'Planned':         { k: 'blue',   i: 'calendar' },
+  'Ticketed':        { k: 'green',  i: 'ticket' },
+  'Cancelled':       { k: 'gray',   i: 'x' }
+};
+
+const ROLES = {
+  admin:    { label: 'Admin',    desc: 'Buat appointment dan pantau plan harian', icon: 'calendar', steps: [1],
+              tabs: [['plan', 'Plan', 'calendar'], ['monitor', 'Monitor', 'board']] },
+  security: { label: 'Security', desc: 'Buat ticket dari plan atau manual, lalu Truck Out', icon: 'shield', steps: [2, 5],
+              tabs: [['ticket', 'Ticket', 'ticket'], ['out', 'Truck Out', 'exit'], ['monitor', 'Monitor', 'board']] },
+  checker:  { label: 'Checker',  desc: 'Scan ticket untuk Start dan Finish Loading', icon: 'scan', steps: [3, 4],
+              tabs: [['scan', 'Scan', 'scan'], ['monitor', 'Monitor', 'board']] }
+};
+
+const SCAN = {
+  start:    { n: 3, color: 'orange', title: 'Start Loading',  verb: 'Mulai bongkar',   from: ST.WAIT,    to: ST.LOADING, icon: 'play',  hint: 'Scan ticket truk yang mulai dibongkar.' },
+  finish:   { n: 4, color: 'teal',   title: 'Finish Loading', verb: 'Selesai bongkar', from: ST.LOADING, to: ST.DONE,    icon: 'check', hint: 'Scan ticket truk yang selesai dibongkar.' },
+  truckout: { n: 5, color: 'purple', title: 'Truck Out',      verb: 'Truk keluar',     from: ST.DONE,    to: ST.OUT,     icon: 'exit',  hint: 'Scan ticket di gerbang saat truk keluar.' }
+};
+
+/* ---------- util ---------- */
+const $ = (s, r = document) => r.querySelector(s);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const icon = (n, c = '') => `<svg class="ic ${c}" aria-hidden="true"><use href="#i-${n}"/></svg>`;
+const normPlat = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+function fmtPlat(s) {
+  const n = normPlat(s), m = /^([A-Z]{1,2})(\d{1,4})([A-Z]{0,3})$/.exec(n);
+  return m ? [m[1], m[2], m[3]].filter(Boolean).join(' ') : n;
+}
+const plate = (s, cls = '') => `<span class="plate ${cls}" title="No plat ${esc(s)}">${esc(s)}</span>`;
+const badge = st => { const m = STATUS[st] || { k: 'gray', i: 'clock' }; return `<span class="badge b-${m.k}">${icon(m.i)}${esc(st)}</span>`; };
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : v; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* abaikan */ } }
+};
+const parseTs = s => (s ? Date.parse(String(s).replace(' ', 'T') + TZ_OFFSET) : NaN);
+let skew = 0;                                   // selisih jam server - jam perangkat
+const nowMs = () => Date.now() + skew;
+function fmtDur(ms) {
+  if (!isFinite(ms) || ms < 0) return '-';
+  const m = Math.floor(ms / 60000);
+  if (m < 1) return '<1 mnt';
+  if (m < 60) return m + ' mnt';
+  return Math.floor(m / 60) + ' j ' + String(m % 60).padStart(2, '0') + ' mnt';
+}
+const clock = ts => (ts ? String(ts).slice(11, 16) : '-');
+function shiftDate(d, n) { const t = new Date(d + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); }
+function fmtDateLong(d) {
+  try { return new Date(d + 'T00:00:00Z').toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }); }
+  catch (e) { return d; }
+}
+
+/* ---------- state ---------- */
+const S = {
+  mode: 'demo', role: null, name: '', pin: '', tab: '', scanType: 'start', date: '', filter: '',
+  cfg: { pinRequired: {} }, data: { plans: [], tickets: [], today: '', serverNow: '' },
+  online: true, synced: '', busy: false, loading: false, timer: null, lastScan: { code: '', at: 0 }
+};
+
+/* =====================================================================
+   TRANSPORT
+   ===================================================================== */
+function detectMode() {
+  if (typeof google !== 'undefined' && google.script && google.script.run) return 'gas';
+  if (API_URL) return 'http';
+  return 'demo';
+}
+
+function transport(req) {
+  if (S.mode === 'gas') {
+    return new Promise((resolve, reject) => {
+      google.script.run.withSuccessHandler(resolve)
+        .withFailureHandler(e => reject(new Error((e && e.message) || 'Gagal menghubungi server.')))
+        .apiCall(req);
+    });
+  }
+  if (S.mode === 'http') {
+    const ctl = new AbortController();
+    const to = setTimeout(() => ctl.abort(), 25000);
+    return fetch(API_URL, { method: 'POST', body: JSON.stringify(req), redirect: 'follow', signal: ctl.signal })
+      .then(r => { if (!r.ok) throw new Error('Server membalas ' + r.status); return r.json(); })
+      .finally(() => clearTimeout(to));
+  }
+  return Demo.call(req);
+}
+
+async function api(action, payload) {
+  const req = { action, role: S.role, pin: S.pin, name: S.name, payload: payload || {} };
+  let res;
+  try { res = await transport(req); }
+  catch (e) {
+    setOnline(false);
+    throw new Error(e && e.name === 'AbortError' ? 'Server terlalu lama menjawab.' : 'Tidak bisa terhubung ke server. Periksa koneksi internet.');
+  }
+  setOnline(true);
+  if (!res || !res.ok) throw new Error((res && res.error) || 'Terjadi kesalahan.');
+  return res.data;
+}
+
+/* =====================================================================
+   DEMO BACKEND (aturan sama dengan Code.gs)
+   ===================================================================== */
+const Demo = (() => {
+  const KEY = 'trcm.demo.v2';
+  const jak = () => new Date(Date.now() + 7 * 3600e3);
+  const nowStr = () => jak().toISOString().slice(0, 19).replace('T', ' ');
+  const todayStr = () => jak().toISOString().slice(0, 10);
+  const seed = () => {
+    const d = todayStr();
+    return { plans: [
+      { no: 1, tanggal: d, waktu: '08:00', noPlat: 'B 9051 KYA', driver: 'Budi Santoso', jenisBarang: 'Karton', tujuan: 'Gudang A', statusPlan: 'Planned' },
+      { no: 2, tanggal: d, waktu: '09:30', noPlat: 'B 9372 TXC', driver: 'Andi Pratama', jenisBarang: 'Palet', tujuan: 'Gudang B', statusPlan: 'Planned' },
+      { no: 3, tanggal: d, waktu: '11:00', noPlat: 'F 8123 GH', driver: 'Rudi Hartono', jenisBarang: 'Drum', tujuan: 'Gudang C', statusPlan: 'Planned' }
+    ], tickets: [] };
+  };
+  let db; try { db = JSON.parse(store.get(KEY, 'null')); } catch (e) { db = null; }
+  if (!db || !db.plans) db = seed();
+  const save = () => store.set(KEY, JSON.stringify(db));
+  const fail = m => { throw new Error(m); };
+  const clean = (s, max, label, req) => {
+    let t = String(s == null ? '' : s).replace(/\s+/g, ' ').trim().replace(/^[=+\-@]+/, '').slice(0, max);
+    if (req && !t) fail(label + ' wajib diisi.');
+    return t;
+  };
+  const checkPlat = s => {
+    const n = normPlat(s);
+    if (!/^[A-Z]{1,2}\d{1,4}[A-Z]{0,3}$/.test(n)) fail('No plat tidak valid. Contoh: B 1234 ABC');
+    return fmtPlat(n);
+  };
+  const active = plat => [...db.tickets].reverse().find(t => t.status !== ST.OUT && normPlat(t.noPlat) === normPlat(plat));
+  const nextId = () => {
+    const p = 'TKT-' + todayStr().replace(/-/g, '') + '-';
+    const max = db.tickets.reduce((m, t) => (t.ticketId.startsWith(p) ? Math.max(m, parseInt(t.ticketId.slice(p.length), 10)) : m), 0);
+    return p + String(max + 1).padStart(4, '0');
+  };
+  const mkTicket = (d, by) => {
+    const now = nowStr();
+    const t = { ticketId: nextId(), planNo: d.planNo, tanggal: d.tanggal, noPlat: d.noPlat, driver: d.driver, jenisBarang: d.jenisBarang,
+      tujuan: d.tujuan, status: ST.WAIT, createdBy: by, createdAt: now, updatedAt: now, notes: d.notes, startAt: '', finishAt: '', outAt: '' };
+    db.tickets.push(t); return t;
+  };
+  const actions = {
+    config: () => ({ app: 'TRCM', pinRequired: {} }),
+    login: () => ({}),
+    dashboard: () => ({
+      plans: db.plans.map(p => { const t = db.tickets.find(x => x.planNo === p.no); return { ...p, ticketId: t ? t.ticketId : '' }; }),
+      tickets: db.tickets, today: todayStr(), serverNow: nowStr()
+    }),
+    addPlan(d, r) {
+      const p = { tanggal: d.tanggal, waktu: d.waktu, noPlat: checkPlat(d.noPlat), driver: clean(d.driver, 60, 'Driver', 1),
+        jenisBarang: clean(d.jenisBarang, 60, 'Jenis barang', 1), tujuan: clean(d.tujuan, 60, 'Tujuan', 1) };
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(p.tanggal || '')) fail('Tanggal tidak valid.');
+      if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(p.waktu || '')) fail('Waktu tidak valid (format HH:mm).');
+      const dup = db.plans.find(x => x.tanggal === p.tanggal && x.statusPlan === 'Planned' && normPlat(x.noPlat) === normPlat(p.noPlat));
+      if (dup) fail('Plan untuk ' + p.noPlat + ' pada ' + p.tanggal + ' sudah ada (No ' + dup.no + ').');
+      p.no = db.plans.reduce((m, x) => Math.max(m, x.no), 0) + 1; p.statusPlan = 'Planned';
+      db.plans.push(p); save(); return p;
+    },
+    cancelPlan(d) {
+      const p = db.plans.find(x => x.no === Number(d.no)); if (!p) fail('Plan tidak ditemukan.');
+      if (p.statusPlan !== 'Planned') fail('Plan berstatus ' + p.statusPlan + ', tidak bisa dibatalkan.');
+      p.statusPlan = 'Cancelled'; save(); return { no: p.no, statusPlan: p.statusPlan };
+    },
+    ticketFromPlan(d, r) {
+      const p = db.plans.find(x => x.no === Number(d.no)); if (!p) fail('Plan tidak ditemukan.');
+      if (p.statusPlan === 'Cancelled') fail('Plan ini sudah dibatalkan Admin.');
+      if (p.statusPlan === 'Ticketed') fail('Ticket untuk plan ini sudah dibuat.');
+      const dup = active(p.noPlat);
+      if (dup) fail('Truk ' + p.noPlat + ' masih punya ticket aktif (' + dup.ticketId + ', ' + dup.status + ').');
+      const t = mkTicket({ planNo: p.no, tanggal: p.tanggal, noPlat: p.noPlat, driver: p.driver, jenisBarang: p.jenisBarang, tujuan: p.tujuan, notes: 'Dari Admin Plan' }, r.name || 'Security');
+      p.statusPlan = 'Ticketed'; save(); return t;
+    },
+    ticketManual(d, r) {
+      const noPlat = checkPlat(d.noPlat);
+      const x = { planNo: '', tanggal: todayStr(), noPlat, driver: clean(d.driver, 60, 'Driver', 1), jenisBarang: clean(d.jenisBarang, 60, 'Jenis barang', 1),
+        tujuan: clean(d.tujuan, 60, 'Tujuan', 1), notes: 'Dibuat manual (tidak ada di plan)' };
+      if (db.plans.find(p => p.statusPlan === 'Planned' && p.tanggal === x.tanggal && normPlat(p.noPlat) === normPlat(noPlat)))
+        fail(noPlat + ' ada di Admin Plan hari ini. Buat ticket dari daftar plan.');
+      const dup = active(noPlat);
+      if (dup) fail('Truk ' + noPlat + ' masih punya ticket aktif (' + dup.ticketId + ', ' + dup.status + ').');
+      const t = mkTicket(x, r.name || 'Security'); save(); return t;
+    },
+    scan(d, r) {
+      const a = SCAN[d.type]; if (!a) fail('Jenis scan tidak dikenal.');
+      const roleNeeded = d.type === 'truckout' ? 'security' : 'checker';
+      if (r.role !== roleNeeded) fail(a.title + ' hanya untuk role ' + roleNeeded + '.');
+      const code = clean(d.code, 40, 'Kode ticket', 1).toUpperCase();
+      let t = [...db.tickets].reverse().find(x => x.ticketId.toUpperCase() === code);
+      if (!t) t = [...db.tickets].reverse().find(x => x.status !== ST.OUT && normPlat(x.noPlat) === normPlat(code));
+      if (!t) fail('Ticket "' + code + '" tidak ditemukan. Periksa barcode atau no plat.');
+      if (t.status === a.to) {
+        const when = { start: t.startAt, finish: t.finishAt, truckout: t.outAt }[d.type];
+        fail('Sudah berstatus ' + t.status + (when ? ' sejak ' + when : '') + '.');
+      }
+      if (t.status !== a.from) fail('Ticket berstatus "' + t.status + '". ' + a.title + ' butuh status "' + a.from + '".');
+      const now = nowStr(); t.status = a.to; t.updatedAt = now;
+      if (d.type === 'start') t.startAt = now; else if (d.type === 'finish') t.finishAt = now; else t.outAt = now;
+      save(); return t;
+    }
+  };
+  return {
+    call(req) {
+      return new Promise(resolve => setTimeout(() => {
+        try {
+          const fn = actions[req.action]; if (!fn) fail('Aksi tidak dikenal: ' + req.action);
+          resolve({ ok: true, data: fn(req.payload || {}, req) });
+        } catch (e) { resolve({ ok: false, error: e.message }); }
+      }, 120));
+    },
+    reset() { db = seed(); save(); }
+  };
+})();
+
+/* =====================================================================
+   FEEDBACK (toast, suara, getar)
+   ===================================================================== */
+let toastT;
+function toast(msg, bad) {
+  const el = $('#toast');
+  el.className = 'toast show' + (bad ? ' bad' : '');
+  el.innerHTML = icon(bad ? 'alert' : 'check') + '<span>' + esc(msg) + '</span>';
+  clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('show'), 3200);
+}
+let actx;
+function beep(ok) {
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    const o = actx.createOscillator(), g = actx.createGain();
+    o.type = 'square'; o.frequency.value = ok ? 988 : 200; g.gain.value = 0.07;
+    o.connect(g); g.connect(actx.destination); o.start(); o.stop(actx.currentTime + (ok ? 0.12 : 0.3));
+  } catch (e) { /* tanpa suara */ }
+  try { navigator.vibrate && navigator.vibrate(ok ? 60 : [120, 60, 120]); } catch (e) { /* abaikan */ }
+}
+
+function askConfirm(title, msg, okLabel, danger) {
+  return new Promise(resolve => {
+    const d = $('#dlgConfirm');
+    $('#dlgConfirmT').textContent = title; $('#confirmMsg').textContent = msg;
+    const yes = $('#confirmYes'), no = $('#confirmNo');
+    yes.textContent = okLabel || 'Ya'; yes.className = 'btn' + (danger ? '' : ' btn-blue'); if (danger) yes.style.background = 'var(--red)'; else yes.style.background = '';
+    const done = v => { yes.onclick = no.onclick = null; d.onclose = null; d.close(); resolve(v); };
+    yes.onclick = () => done(true); no.onclick = () => done(false); d.onclose = () => resolve(false);
+    d.showModal();
+  });
+}
+
+/* =====================================================================
+   DATA
+   ===================================================================== */
+function setOnline(ok) {
+  S.online = ok;
+  const p = $('#sync'); if (!S.role) return;
+  p.hidden = false; p.classList.toggle('off', !ok); p.classList.toggle('demo', S.mode === 'demo');
+  $('#syncTxt').textContent = !ok ? 'Offline, mencoba lagi' : (S.mode === 'demo' ? 'Demo lokal' : 'Tersinkron ' + (S.synced || ''));
+}
+
+async function loadData(manual) {
+  if (!S.role || S.loading) return;
+  S.loading = true;
+  try {
+    const d = await api('dashboard');
+    S.data = d;
+    skew = parseTs(d.serverNow) - Date.now();
+    S.synced = clock(d.serverNow);
+    if (!S.date) S.date = d.today;
+    setOnline(true); refresh();
+    if (manual) toast('Data diperbarui');
+  } catch (e) { if (manual) toast(e.message, true); }
+  finally { S.loading = false; }
+}
+
+function mergeTicket(t) {
+  const L = S.data.tickets, i = L.findIndex(x => x.ticketId === t.ticketId);
+  if (i >= 0) L[i] = t; else L.push(t);
+  if (t.planNo !== '' && t.planNo != null) {
+    const p = S.data.plans.find(x => x.no === Number(t.planNo));
+    if (p) { p.statusPlan = 'Ticketed'; p.ticketId = t.ticketId; }
+  }
+}
+
+/* =====================================================================
+   RAIL + SHELL
+   ===================================================================== */
+function counts() {
+  const T = S.data.tickets, today = S.data.today;
+  const c = k => T.filter(t => t.status === k).length;
+  return {
+    1: S.data.plans.filter(p => p.tanggal === today && p.statusPlan !== 'Cancelled').length,
+    2: c(ST.WAIT), 3: c(ST.LOADING), 4: c(ST.DONE),
+    5: T.filter(t => t.status === ST.OUT && String(t.outAt).slice(0, 10) === today).length
+  };
+}
+function updateRail() {
+  const c = counts(), mine = S.role ? ROLES[S.role].steps : [];
+  for (let n = 1; n <= 5; n++) {
+    $('#cnt' + n).textContent = c[n];
+    $('#rail .n' + n).classList.toggle('mine', mine.includes(n));
+  }
+}
+
+function buildTabs() {
+  const nav = $('#tabs');
+  nav.innerHTML = ROLES[S.role].tabs.map(([id, label, ic]) =>
+    `<button class="tab" data-act="tab" data-tab="${id}" ${id === S.tab ? 'aria-current="page"' : ''}>${icon(ic)}<span>${label}</span></button>`).join('');
+  nav.hidden = false;
+}
+
+function setTab(id) {
+  S.tab = id; S.filter = '';
+  document.querySelectorAll('.tab').forEach(b => { if (b.dataset.tab === id) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+  const v = VIEWS[id]; $('#view').innerHTML = v.html(); v.mount && v.mount(); refresh();
+  window.scrollTo({ top: 0 });
+}
+
+function refresh() {
+  if (!S.role) return;
+  updateRail();
+  const v = VIEWS[S.tab]; v && v.refresh && v.refresh();
+}
+
+/* =====================================================================
+   KOMPONEN
+   ===================================================================== */
+function ticketCard(t) {
+  const m = STATUS[t.status] || STATUS.Planned;
+  let time;
+  if (t.status === ST.OUT) time = `${icon('clock')}Total di gudang ${fmtDur(parseTs(t.outAt) - parseTs(t.createdAt))}`;
+  else time = `${icon('clock')}${fmtDur(nowMs() - parseTs(t.updatedAt))} di status ini`;
+  return `<button class="tk c-${m.k}" data-act="open-ticket" data-id="${esc(t.ticketId)}">
+    <div class="tk-top">${plate(t.noPlat)}<span class="tk-id">${esc(t.ticketId.slice(-13))}</span></div>
+    <div class="tk-in"><strong>${esc(t.driver)}</strong> <span>${esc(t.jenisBarang)} → ${esc(t.tujuan)}</span></div>
+    <div class="tk-time">${time}</div></button>`;
+}
+
+function scanPanel(type) {
+  const a = SCAN[type];
+  return `<section class="panel" style="--c:var(--${a.color})" aria-labelledby="sp-t">
+    <div class="panel-h"><span class="step-num">${a.n}</span><div><h2 id="sp-t">${a.title}</h2><p>${a.hint}</p></div></div>
+    <form class="scanform" data-form="scan" data-type="${type}" novalidate>
+      <label for="code">Barcode ticket atau no plat</label>
+      <div class="scan-row">
+        <input class="inp" id="code" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go" placeholder="Scan atau ketik TKT-…">
+        <button type="button" class="ibtn" data-act="scan-cam" data-type="${type}" aria-label="Buka kamera untuk scan">${icon('camera')}</button>
+      </div>
+      <button type="submit" class="btn btn-${a.color} btn-block" id="scanBtn">${icon(a.icon)}${a.verb}</button>
+    </form>
+    <div id="scanResult" aria-live="polite"></div>
+  </section>`;
+}
+
+function queueHTML(status, title, type) {
+  const L = S.data.tickets.filter(t => t.status === status).sort((a, b) => parseTs(a.updatedAt) - parseTs(b.updatedAt));
+  const items = L.length ? L.map(t => `<div class="q-item">
+      <div class="q-i">${plate(t.noPlat)}<small>${esc(t.ticketId)} · ${esc(t.driver)} · ${fmtDur(nowMs() - parseTs(t.updatedAt))}</small></div>
+      <button class="btn btn-ghost btn-sm" data-act="pick-code" data-code="${esc(t.ticketId)}">Pilih</button></div>`).join('')
+    : `<div class="empty">${icon('check')}Tidak ada truk menunggu.</div>`;
+  return `<div class="q-h"><h3>${title}</h3><span>${L.length} truk</span></div>${items}`;
+}
+
+function showScanResult(res) {
+  const box = $('#scanResult'); if (!box) return;
+  if (res.ok) {
+    const t = res.t;
+    box.innerHTML = `<div class="result ok"><div class="result-top">${icon('check')}Berhasil: ${esc(res.label)}</div>
+      <div class="result-body">${plate(t.noPlat)}<span class="mono">${esc(t.ticketId)}</span>${badge(t.status)}<span class="muted">${esc(clock(t.updatedAt))} WIB</span></div></div>`;
+  } else {
+    box.innerHTML = `<div class="result bad"><div class="result-top">${icon('alert')}Tidak bisa diproses</div><p>${esc(res.msg)}</p></div>`;
+  }
+}
+
+async function doScan(type, raw, fromCam) {
+  const code = String(raw || '').trim();
+  if (!code || S.busy) return;
+  const now = Date.now();
+  if (fromCam && S.lastScan.code === code.toUpperCase() && now - S.lastScan.at < 2500) return;   // cegah baca ganda kamera
+  S.lastScan = { code: code.toUpperCase(), at: now };
+  S.busy = true;
+  const btn = $('#scanBtn'); if (btn) { btn.disabled = true; }
+  try {
+    const t = await api('scan', { type, code });
+    mergeTicket(t); beep(true);
+    showScanResult({ ok: true, t, label: SCAN[type].title }); refresh();
+    loadData();
+  } catch (e) {
+    beep(false); showScanResult({ ok: false, msg: e.message });
+  } finally {
+    S.busy = false; if (btn) btn.disabled = false;
+    const inp = $('#code'); if (inp) { inp.value = ''; if (matchMedia('(pointer:fine)').matches) inp.focus(); }
+  }
+}
+
+/* ---------- gate pass ---------- */
+function openTicket(t, fresh) {
+  const steps = [
+    ['Dibuat', t.createdAt, 'green'], ['Start Loading', t.startAt, 'orange'],
+    ['Finish Loading', t.finishAt, 'teal'], ['Truck Keluar', t.outAt, 'purple']
+  ];
+  const tl = steps.map(([l, v, c]) => `<li class="${v ? 'done' : 'pend'}" style="--c:var(--${c})"><span class="dot"></span><span>${l}</span><span class="t">${v ? esc(String(v).slice(5, 16)) : 'belum'}</span></li>`).join('');
+  const w = parseTs(t.startAt) - parseTs(t.createdAt), l = parseTs(t.finishAt) - parseTs(t.startAt), tot = parseTs(t.outAt) - parseTs(t.createdAt);
+  const dur = [isFinite(w) ? `<span>Tunggu: <b>${fmtDur(w)}</b></span>` : '', isFinite(l) ? `<span>Bongkar: <b>${fmtDur(l)}</b></span>` : '', isFinite(tot) ? `<span>Total: <b>${fmtDur(tot)}</b></span>` : ''].join('');
+  $('#dlgTicketT').textContent = fresh ? 'Ticket dibuat' : 'Detail ticket';
+  $('#ticketBody').innerHTML = `
+    <div class="pass" id="gatepass">
+      <div class="pass-top"><b>TRCM GATE PASS</b><small>${esc(String(t.createdAt).slice(0, 16))}</small></div>
+      <div class="pass-plate">${plate(t.noPlat, 'xl')}</div>
+      <dl><div><dt>Driver</dt><dd>${esc(t.driver)}</dd></div><div><dt>Jenis barang</dt><dd>${esc(t.jenisBarang)}</dd></div>
+      <div><dt>Tujuan</dt><dd>${esc(t.tujuan)}</dd></div><div><dt>Sumber</dt><dd>${t.planNo !== '' && t.planNo != null ? 'Plan No ' + esc(t.planNo) : 'Manual'}</dd></div></dl>
+      <div class="perf"></div>
+      <div class="bc"><svg id="passBarcode" role="img" aria-label="Barcode ${esc(t.ticketId)}"></svg></div>
+      <div class="pass-id">${esc(t.ticketId)}</div>
+      <div class="pass-note">Tunjukkan barcode ini ke Checker dan Security</div>
+    </div>
+    <div class="noprint">
+      <p style="margin-bottom:10px">${badge(t.status)}</p>
+      <ul class="tl">${tl}</ul>
+      ${dur ? `<div class="dur">${dur}</div>` : ''}
+      <div style="display:flex;gap:10px"><button class="btn btn-ghost" style="flex:1" data-act="close">Tutup</button><button class="btn" style="flex:1" data-act="print">${icon('print')}Cetak</button></div>
+    </div>`;
+  $('#dlgTicket').showModal();
+  loadLib('jsbarcode').then(() => {
+    try { JsBarcode('#passBarcode', t.ticketId, { format: 'CODE128', width: 2.2, height: 70, displayValue: false, margin: 0, lineColor: '#000' }); }
+    catch (e) { /* tampilkan ID saja */ }
+  }).catch(() => { $('#passBarcode').outerHTML = '<p class="muted" style="text-align:center">Barcode gagal dimuat (cek internet). Gunakan kode di bawah.</p>'; });
+}
+
+/* ---------- library lazy ---------- */
+const LIBS = {
+  jsbarcode: 'https://cdn.jsdelivr.net/npm/jsbarcode@3.11.5/dist/JsBarcode.all.min.js',
+  qr: 'https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js'
+};
+const libP = {};
+function loadLib(k) {
+  if (libP[k]) return libP[k];
+  libP[k] = new Promise((res, rej) => {
+    const s = document.createElement('script'); s.src = LIBS[k]; s.onload = res;
+    s.onerror = () => { delete libP[k]; rej(new Error('lib')); };
+    document.head.appendChild(s);
+  });
+  return libP[k];
+}
+
+/* ---------- kamera ---------- */
+let cam = null, camType = '';
+async function openCam(type) {
+  camType = type; $('#camNote').textContent = 'Memuat kamera…'; $('#dlgCam').showModal();
+  try {
+    await loadLib('qr');
+    cam = new Html5Qrcode('reader', { formatsToSupport: [Html5QrcodeSupportedFormats.CODE_128, Html5QrcodeSupportedFormats.QR_CODE], verbose: false,
+      experimentalFeatures: { useBarCodeDetectorIfSupported: true } });
+    await cam.start({ facingMode: 'environment' }, { fps: 10, qrbox: (w, h) => ({ width: Math.max(180, Math.min(w - 30, 340)), height: Math.max(110, Math.min(h - 30, 150)) }) },
+      txt => { closeCam(); doScan(camType, txt, true); }, () => {});
+    $('#camNote').textContent = 'Arahkan kamera ke barcode di ticket. Hasil scan langsung diproses.';
+  } catch (e) {
+    $('#camNote').textContent = 'Kamera tidak bisa dipakai (izin ditolak atau diblokir oleh halaman ini). Tutup, lalu ketik kode ticket atau pakai scanner barcode.';
+    cam = null;
+  }
+}
+async function closeCam() {
+  const c = cam; cam = null;
+  try { if (c) { await c.stop(); c.clear(); } } catch (e) { /* abaikan */ }
+  const d = $('#dlgCam'); if (d.open) d.close();
+}
+
+/* =====================================================================
+   VIEWS
+   ===================================================================== */
+const VIEWS = {};
+
+/* ----- Admin: plan ----- */
+VIEWS.plan = {
+  html: () => `
+    <div class="datebar">
+      <button class="ibtn" data-act="date-prev" aria-label="Hari sebelumnya">${icon('left')}</button>
+      <input class="inp" type="date" id="planDate" aria-label="Tanggal plan">
+      <button class="ibtn" data-act="date-next" aria-label="Hari berikutnya">${icon('right')}</button>
+      <button class="btn btn-ghost btn-sm" data-act="date-today">Hari ini</button>
+    </div>
+    <div class="stats" id="adminStats"></div>
+    <section class="panel" aria-labelledby="pl-t">
+      <div class="list-h"><h2 id="pl-t">Admin plan</h2><button class="btn btn-blue btn-sm" data-act="open-plan">${icon('plus')}Tambah plan</button></div>
+      <div id="planRows"></div>
+    </section>`,
+  mount() { $('#planDate').value = S.date || S.data.today; },
+  refresh() {
+    const d = S.date || S.data.today; $('#planDate').value = d;
+    const L = S.data.plans.filter(p => p.tanggal === d).sort((a, b) => a.waktu.localeCompare(b.waktu));
+    const live = L.filter(p => p.statusPlan !== 'Cancelled');
+    const ticketed = live.filter(p => p.statusPlan === 'Ticketed').length;
+    $('#adminStats').innerHTML =
+      `<div class="stat" style="--c:var(--blue)"><b>${live.length}</b><span>Total plan</span></div>
+       <div class="stat" style="--c:var(--green)"><b>${ticketed}</b><span>Sudah ticket</span></div>
+       <div class="stat" style="--c:var(--orange)"><b>${live.length - ticketed}</b><span>Belum ticket</span></div>`;
+    $('#planRows').innerHTML = L.length ? L.map(p => {
+      const t = p.ticketId ? S.data.tickets.find(x => x.ticketId === p.ticketId) : null;
+      const st = p.statusPlan === 'Cancelled' ? badge('Cancelled')
+        : t ? `${badge(t.status)}<span class="mono muted" style="font-size:12px">${esc(t.ticketId.slice(-4))}</span>`
+        : p.ticketId ? badge('Ticketed') : `<span class="badge b-blue">${icon('calendar')}Belum ticket</span>`;
+      const act = p.statusPlan === 'Planned' ? `<button class="btn btn-danger-ghost btn-sm" data-act="cancel-plan" data-no="${p.no}">Batalkan</button>` : '';
+      return `<article class="row ${p.statusPlan === 'Cancelled' ? 'cancelled' : ''}">
+        <div class="c-time">${esc(p.waktu)}</div><div>${plate(p.noPlat)}</div>
+        <div class="c-info"><strong>${esc(p.driver)}</strong><span>${esc(p.jenisBarang)} → ${esc(p.tujuan)}</span></div>
+        <div class="c-status">${st}</div><div class="c-act">${act}</div></article>`;
+    }).join('') : `<div class="empty">${icon('calendar')}Belum ada plan untuk ${esc(fmtDateLong(d))}.</div>`;
+    const uniq = k => [...new Set(S.data.plans.map(p => p[k]).filter(Boolean))].map(v => `<option value="${esc(v)}">`).join('');
+    $('#dlGoods').innerHTML = uniq('jenisBarang'); $('#dlDest').innerHTML = uniq('tujuan');
+  }
+};
+
+/* ----- Security: buat ticket ----- */
+VIEWS.ticket = {
+  html: () => `
+    <section class="panel" style="--c:var(--green)" aria-labelledby="tk-t">
+      <div class="panel-h"><span class="step-num">2</span><div><h2 id="tk-t">Create ticket</h2><p>Pilih truk dari Admin Plan. Tidak ada di daftar? Buat manual.</p></div></div>
+      <div class="search">${icon('search')}<input class="inp" id="planFilter" type="search" placeholder="Cari no plat atau driver" aria-label="Cari plan" autocomplete="off"></div>
+      <div id="pendingPlans"></div>
+      <details class="fold" id="manualFold">
+        <summary>${icon('right', 'chev')}Truk tidak ada di plan? Buat ticket manual</summary>
+        <form id="formManual" data-form="manual" novalidate style="padding-top:8px">
+          <div class="err" id="manualErr" role="alert" hidden></div>
+          <div class="hint" id="manualHint" hidden></div>
+          <label class="field"><span>No plat</span><input class="inp mono" id="mf-plat" required autocomplete="off" autocapitalize="characters" placeholder="B 1234 ABC" maxlength="14"></label>
+          <label class="field"><span>Driver</span><input class="inp" id="mf-driver" required autocomplete="off" maxlength="60" placeholder="Nama driver"></label>
+          <div class="two">
+            <label class="field"><span>Jenis barang</span><input class="inp" id="mf-goods" required autocomplete="off" maxlength="60" list="dlGoods"></label>
+            <label class="field"><span>Tujuan</span><input class="inp" id="mf-dest" required autocomplete="off" maxlength="60" list="dlDest"></label>
+          </div>
+          <button class="btn btn-green btn-block" type="submit" id="manualBtn">${icon('ticket')}Buat ticket</button>
+        </form>
+      </details>
+    </section>`,
+  mount() {
+    $('#planFilter').addEventListener('input', e => { S.filter = e.target.value; VIEWS.ticket.refresh(); });
+    $('#mf-plat').addEventListener('input', VIEWS.ticket.hint);
+  },
+  hint() {
+    const el = $('#manualHint'), n = normPlat($('#mf-plat').value);
+    const p = n.length >= 3 && S.data.plans.find(x => x.statusPlan === 'Planned' && x.tanggal === S.data.today && normPlat(x.noPlat) === n);
+    if (p) { el.hidden = false; el.innerHTML = `<span>${esc(p.noPlat)} ada di Admin Plan hari ini.</span><button type="button" class="btn btn-sm btn-green" data-act="mk-ticket" data-no="${p.no}">Buat dari plan</button>`; }
+    else el.hidden = true;
+  },
+  refresh() {
+    const f = normPlat(S.filter), q = S.filter.trim().toLowerCase();
+    const L = S.data.plans.filter(p => p.statusPlan === 'Planned' && p.tanggal <= S.data.today)
+      .filter(p => !q || normPlat(p.noPlat).includes(f) && f || p.driver.toLowerCase().includes(q))
+      .sort((a, b) => (a.tanggal + a.waktu).localeCompare(b.tanggal + b.waktu));
+    $('#pendingPlans').innerHTML = L.length ? L.map(p => `<div class="q-item">
+        <div class="q-i">${plate(p.noPlat)}<small>${p.tanggal !== S.data.today ? esc(p.tanggal) + ' · ' : ''}${esc(p.waktu)} · ${esc(p.driver)} · ${esc(p.jenisBarang)} → ${esc(p.tujuan)}</small></div>
+        <button class="btn btn-green btn-sm" data-act="mk-ticket" data-no="${p.no}">${icon('ticket')}Buat</button></div>`).join('')
+      : `<div class="empty">${icon('check')}${S.filter ? 'Tidak ada plan yang cocok.' : 'Semua plan sudah punya ticket.'}</div>`;
+    const uniq = k => [...new Set(S.data.plans.map(p => p[k]).filter(Boolean))].map(v => `<option value="${esc(v)}">`).join('');
+    $('#dlGoods').innerHTML = uniq('jenisBarang'); $('#dlDest').innerHTML = uniq('tujuan');
+    VIEWS.ticket.hint();
+  }
+};
+
+/* ----- Security: truck out ----- */
+VIEWS.out = {
+  html: () => scanPanel('truckout') + `<section class="panel" id="queueBox" style="padding-top:4px"></section>`,
+  mount() { if (matchMedia('(pointer:fine)').matches) $('#code').focus(); },
+  refresh() { $('#queueBox').innerHTML = queueHTML(ST.DONE, 'Siap keluar', 'truckout'); }
+};
+
+/* ----- Checker: scan ----- */
+VIEWS.scan = {
+  html: () => `
+    <div class="seg" role="group" aria-label="Pilih proses">
+      <button data-act="scan-type" data-type="start" style="--c:var(--orange)">${icon('play')}Start Loading</button>
+      <button data-act="scan-type" data-type="finish" style="--c:var(--teal)">${icon('check')}Finish Loading</button>
+    </div>
+    <div id="scanArea"></div>
+    <section class="panel" id="queueBox" style="padding-top:4px"></section>`,
+  mount() { VIEWS.scan.panel(); },
+  panel() {
+    document.querySelectorAll('.seg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.type === S.scanType)));
+    $('#scanArea').innerHTML = scanPanel(S.scanType);
+    if (matchMedia('(pointer:fine)').matches) $('#code').focus();
+    VIEWS.scan.refresh();
+  },
+  refresh() {
+    const a = SCAN[S.scanType];
+    $('#queueBox').innerHTML = queueHTML(a.from, S.scanType === 'start' ? 'Menunggu dibongkar' : 'Sedang dibongkar', S.scanType);
+  }
+};
+
+/* ----- Monitor (semua role) ----- */
+VIEWS.monitor = {
+  html: () => `<div class="kpis" id="kpis"></div><div class="board" id="board"></div>`,
+  refresh() {
+    const T = S.data.tickets, today = S.data.today;
+    const avg = fn => { const v = T.map(fn).filter(x => isFinite(x) && x >= 0); return v.length ? fmtDur(v.reduce((a, b) => a + b, 0) / v.length) : '-'; };
+    const todayT = T.filter(t => String(t.createdAt).slice(0, 10) === today);
+    $('#kpis').innerHTML =
+      `<div class="kpi"><b>${avg(t => parseTs(t.startAt) - parseTs(t.createdAt))}</b><span>Rata-rata tunggu</span></div>
+       <div class="kpi"><b>${avg(t => parseTs(t.finishAt) - parseTs(t.startAt))}</b><span>Rata-rata bongkar</span></div>
+       <div class="kpi"><b>${todayT.length}</b><span>Ticket hari ini</span></div>`;
+    const cols = [[ST.WAIT, 'green', 'Waiting Bongkar'], [ST.LOADING, 'orange', 'Sedang Bongkar'], [ST.DONE, 'teal', 'Selesai Bongkar'], [ST.OUT, 'purple', 'Truck Keluar']];
+    $('#board').innerHTML = cols.map(([st, c, label]) => {
+      let L = T.filter(t => t.status === st);
+      if (st === ST.OUT) L = L.filter(t => String(t.outAt).slice(0, 10) === today).sort((a, b) => b.outAt.localeCompare(a.outAt));
+      else L.sort((a, b) => parseTs(a.updatedAt) - parseTs(b.updatedAt));
+      return `<section class="col c-${c}" aria-label="${label}"><h2>${icon(STATUS[st].i)}${label}<span class="n">${L.length}</span></h2>
+        ${L.length ? L.map(ticketCard).join('') : `<div class="none">${st === ST.OUT ? 'Belum ada truk keluar hari ini' : 'Kosong'}</div>`}</section>`;
+    }).join('');
+  }
+};
+
+/* =====================================================================
+   LOGIN / SESSION
+   ===================================================================== */
+function showLogin(msg) {
+  stopPoll(); S.role = null;
+  ['#rail', '#tabs', '#me', '#sync'].forEach(s => $(s).hidden = true);
+  const last = store.get('trcm.role', ''), name = store.get('trcm.name', '');
+  $('#view').innerHTML = `
+    <form class="login" id="formLogin" novalidate>
+      <h1>Masuk ke TRCM</h1>
+      <p class="lead">Pilih peran Anda untuk mulai memproses truk.</p>
+      ${msg ? `<div class="err" role="alert">${esc(msg)}</div>` : ''}
+      <fieldset class="roles"><legend>Peran</legend>
+        ${Object.entries(ROLES).map(([k, r]) => `<label class="role r-${k}"><input type="radio" name="role" value="${k}" ${k === last ? 'checked' : ''}>
+          <div class="role-c"><span class="ri">${icon(r.icon)}</span><div><b>${r.label}</b><span>${r.desc}</span></div></div></label>`).join('')}
+      </fieldset>
+      <label class="field"><span>Nama petugas <em>(tercatat di log scan)</em></span><input class="inp" id="lg-name" autocomplete="name" maxlength="40" value="${esc(name)}" placeholder="Nama Anda"></label>
+      <label class="field" id="pinField" hidden><span>PIN</span><input class="inp mono" id="lg-pin" type="password" inputmode="numeric" autocomplete="current-password" maxlength="12"></label>
+      <div class="err" id="loginErr" role="alert" hidden></div>
+      <button class="btn btn-block" id="loginBtn" type="submit">Masuk</button>
+    </form>`;
+  $('#demoBar').hidden = S.mode !== 'demo';
+  syncPin();
+}
+function syncPin() {
+  const r = ($('input[name=role]:checked') || {}).value;
+  const need = r && S.cfg.pinRequired && S.cfg.pinRequired[r];
+  const f = $('#pinField'); if (f) f.hidden = !need;
+}
+
+async function submitLogin(e) {
+  e.preventDefault();
+  const r = ($('input[name=role]:checked') || {}).value, name = $('#lg-name').value.trim(), pin = $('#lg-pin').value;
+  const err = $('#loginErr'), btn = $('#loginBtn');
+  const bad = m => { err.textContent = m; err.hidden = false; };
+  if (!r) return bad('Pilih peran terlebih dahulu.');
+  if (name.length < 2) return bad('Isi nama petugas (minimal 2 huruf).');
+  err.hidden = true; btn.disabled = true; btn.innerHTML = '<span class="spin"></span>Memeriksa…';
+  S.role = r; S.name = name; S.pin = pin;
+  try { await api('login'); }
+  catch (ex) { S.role = null; bad(ex.message); btn.disabled = false; btn.textContent = 'Masuk'; return; }
+  store.set('trcm.role', r); store.set('trcm.name', name);
+  try { sessionStorage.setItem('trcm.sess', JSON.stringify({ r, name, pin })); } catch (x) { /* abaikan */ }
+  enter();
+}
+
+function enter() {
+  const R = ROLES[S.role];
+  $('#meName').textContent = S.name; $('#meRole').textContent = R.label; $('#me').hidden = false;
+  $('#demoBar').hidden = S.mode !== 'demo';
+  const rail = $('#rail'); rail.hidden = false; rail.classList.remove('enter'); void rail.offsetWidth; rail.classList.add('enter');
+  S.tab = R.tabs[0][0]; S.date = ''; S.scanType = 'start';
+  buildTabs(); setOnline(true); setTab(S.tab);
+  loadData(); startPoll();
+}
+
+function startPoll() { stopPoll(); S.timer = setInterval(() => { if (document.visibilityState === 'visible' && !S.busy) loadData(); }, POLL_MS); }
+function stopPoll() { clearInterval(S.timer); S.timer = null; }
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') loadData(); });
+
+function logout() {
+  try { sessionStorage.removeItem('trcm.sess'); } catch (e) { /* abaikan */ }
+  S.pin = ''; S.data = { plans: [], tickets: [], today: '', serverNow: '' }; showLogin();
+}
+
+/* =====================================================================
+   EVENTS
+   ===================================================================== */
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-act]'); if (!b) return;
+  const act = b.dataset.act;
+  switch (act) {
+    case 'tab': setTab(b.dataset.tab); break;
+    case 'logout': logout(); break;
+    case 'refresh': loadData(true); break;
+    case 'reset-demo': Demo.reset(); toast('Data demo direset'); if (S.role) loadData(); break;
+    case 'close': b.closest('dialog').close(); break;
+    case 'close-cam': closeCam(); break;
+    case 'print': window.print(); break;
+    case 'open-plan': {
+      $('#planErr').hidden = true; $('#pf-date').value = S.date || S.data.today; $('#pf-time').value = '';
+      ['plat', 'driver', 'goods', 'dest'].forEach(k => $('#pf-' + k).value = '');
+      $('#dlgPlan').showModal(); break;
+    }
+    case 'date-prev': S.date = shiftDate(S.date || S.data.today, -1); refresh(); break;
+    case 'date-next': S.date = shiftDate(S.date || S.data.today, 1); refresh(); break;
+    case 'date-today': S.date = S.data.today; refresh(); break;
+    case 'cancel-plan': {
+      const p = S.data.plans.find(x => x.no === Number(b.dataset.no)); if (!p) break;
+      if (!await askConfirm('Batalkan plan?', p.noPlat + ' (' + p.waktu + ') akan dibatalkan dan tidak bisa dibuat ticket.', 'Batalkan plan', true)) break;
+      try { await api('cancelPlan', { no: p.no }); p.statusPlan = 'Cancelled'; refresh(); toast('Plan dibatalkan'); }
+      catch (ex) { toast(ex.message, true); }
+      break;
+    }
+    case 'mk-ticket': {
+      if (S.busy) break; S.busy = true; b.disabled = true;
+      try {
+        const t = await api('ticketFromPlan', { no: Number(b.dataset.no) });
+        mergeTicket(t); refresh(); openTicket(t, true); beep(true); loadData();
+        const f = $('#mf-plat'); if (f) f.value = '';
+      } catch (ex) { toast(ex.message, true); beep(false); loadData(); }
+      finally { S.busy = false; b.disabled = false; }
+      break;
+    }
+    case 'scan-type': S.scanType = b.dataset.type; VIEWS.scan.panel(); break;
+    case 'scan-cam': openCam(b.dataset.type); break;
+    case 'pick-code': { const i = $('#code'); if (i) { i.value = b.dataset.code; i.focus(); window.scrollTo({ top: 0, behavior: 'smooth' }); } break; }
+    case 'open-ticket': { const t = S.data.tickets.find(x => x.ticketId === b.dataset.id); if (t) openTicket(t, false); break; }
+  }
+});
+
+document.addEventListener('submit', async e => {
+  const f = e.target;
+  if (f.id === 'formLogin') return submitLogin(e);
+  e.preventDefault();
+  if (f.id === 'formPlan') return submitPlan();
+  if (f.dataset.form === 'scan') return doScan(f.dataset.type, $('#code').value);
+  if (f.dataset.form === 'manual') return submitManual();
+});
+
+document.addEventListener('change', e => {
+  if (e.target.name === 'role') syncPin();
+  if (e.target.id === 'planDate' && e.target.value) { S.date = e.target.value; refresh(); }
+});
+document.addEventListener('blur', e => {
+  if (['pf-plat', 'mf-plat'].includes(e.target.id)) e.target.value = fmtPlat(e.target.value) || e.target.value.toUpperCase();
+}, true);
+$('#dlgCam').addEventListener('close', () => { if (cam) closeCam(); });
+
+async function submitPlan() {
+  const err = $('#planErr'), btn = $('#planSubmit');
+  const payload = { tanggal: $('#pf-date').value, waktu: $('#pf-time').value, noPlat: $('#pf-plat').value, driver: $('#pf-driver').value, jenisBarang: $('#pf-goods').value, tujuan: $('#pf-dest').value };
+  if (!payload.tanggal || !payload.waktu || !payload.noPlat.trim() || !payload.driver.trim() || !payload.jenisBarang.trim() || !payload.tujuan.trim()) { err.textContent = 'Lengkapi semua kolom.'; err.hidden = false; return; }
+  err.hidden = true; btn.disabled = true; btn.innerHTML = '<span class="spin"></span>Menyimpan…';
+  try {
+    const p = await api('addPlan', payload);
+    S.data.plans.push({ ...p, ticketId: '' }); S.date = p.tanggal;
+    $('#dlgPlan').close(); refresh(); toast('Plan ' + p.noPlat + ' ditambahkan'); loadData();
+  } catch (ex) { err.textContent = ex.message; err.hidden = false; }
+  finally { btn.disabled = false; btn.textContent = 'Simpan plan'; }
+}
+
+async function submitManual() {
+  const err = $('#manualErr'), btn = $('#manualBtn');
+  const payload = { noPlat: $('#mf-plat').value, driver: $('#mf-driver').value, jenisBarang: $('#mf-goods').value, tujuan: $('#mf-dest').value };
+  if (!payload.noPlat.trim() || !payload.driver.trim() || !payload.jenisBarang.trim() || !payload.tujuan.trim()) { err.textContent = 'Lengkapi semua kolom.'; err.hidden = false; return; }
+  err.hidden = true; btn.disabled = true; S.busy = true;
+  try {
+    const t = await api('ticketManual', payload);
+    mergeTicket(t); $('#formManual').reset(); $('#manualFold').open = false; refresh(); openTicket(t, true); beep(true); loadData();
+  } catch (ex) { err.textContent = ex.message; err.hidden = false; beep(false); }
+  finally { btn.disabled = false; S.busy = false; }
+}
+
+/* =====================================================================
+   BOOT
+   ===================================================================== */
+(async function boot() {
+  S.mode = detectMode();
+  showLogin();
+  api('config').then(c => { S.cfg = c || S.cfg; syncPin(); }).catch(() => {});
+  try {                                            // lanjutkan sesi tab yang sama
+    const s = JSON.parse(sessionStorage.getItem('trcm.sess') || 'null');
+    if (s && ROLES[s.r]) { S.role = s.r; S.name = s.name; S.pin = s.pin || ''; await api('login'); enter(); }
+  } catch (e) { S.role = null; showLogin(); }
+})();
+</script>
+</body>
+</html>

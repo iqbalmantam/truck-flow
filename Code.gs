@@ -1,0 +1,551 @@
+/**
+ * ============================================================
+ *  TRCM - Warehouse Truck Flow  |  Backend Google Apps Script
+ *  Sumber data: Google Sheets (Admin_Plan, Tickets, Scan_Log)
+ *
+ *  Alur:
+ *   1 Admin     -> buat Appointment (Admin_Plan)
+ *   2 Security  -> Create Ticket dari plan, atau manual bila tidak ada di plan
+ *                  status: Waiting Bongkar
+ *   3 Checker   -> scan barcode = Start Loading   -> Sedang Bongkar
+ *   4 Checker   -> scan barcode = Finish Loading  -> Selesai Bongkar
+ *   5 Security  -> scan barcode = Truck Out       -> Truck Keluar
+ *
+ *  Cara pakai: lihat README.md (Setup 10 menit).
+ * ============================================================
+ */
+
+// ------------------------------------------------------------
+// KONFIGURASI  (ubah di sini bila perlu)
+// ------------------------------------------------------------
+const TZ = 'Asia/Jakarta';
+
+// PIN per role. Kosongkan ('') bila tidak ingin memakai PIN.
+// Ini pengaman ringan agar role tidak salah pakai, bukan pengganti login Google.
+const ROLE_PINS = { admin: '', security: '', checker: '' };
+
+// Dashboard hanya memuat data N hari ke belakang (+ semua yang masih aktif)
+// supaya aplikasi tetap cepat walau Sheet sudah berisi ribuan baris.
+const DAYS_BACK = 2;
+
+// Jumlah baris terakhir yang dibaca per sheet (jaga performa)
+const MAX_ROWS_READ = 800;
+
+const SHEETS = { PLAN: 'Admin_Plan', TICKET: 'Tickets', LOG: 'Scan_Log' };
+
+const ST = {
+  WAIT: 'Waiting Bongkar',
+  LOADING: 'Sedang Bongkar',
+  DONE: 'Selesai Bongkar',
+  OUT: 'Truck Keluar'
+};
+
+const HEADERS = {
+  Admin_Plan: ['No', 'Tanggal', 'Waktu', 'No_Plat', 'Driver', 'Jenis_Barang', 'Tujuan', 'Status_Plan', 'Created_At', 'Created_By'],
+  Tickets: ['Ticket_ID', 'Plan_No', 'Tanggal', 'No_Plat', 'Driver', 'Jenis_Barang', 'Tujuan', 'Status', 'Created_By', 'Created_At', 'Updated_At', 'Notes', 'Start_At', 'Finish_At', 'Out_At'],
+  Scan_Log: ['Timestamp', 'Ticket_ID', 'No_Plat', 'Role', 'Status_Baru', 'Scanner_By', 'Keterangan']
+};
+
+// Indeks kolom (0-based) agar tidak ada "angka ajaib" tersebar di kode
+const P = { NO: 0, DATE: 1, TIME: 2, PLAT: 3, DRIVER: 4, GOODS: 5, DEST: 6, STATUS: 7, CREATED: 8, BY: 9 };
+const T = { ID: 0, PLAN: 1, DATE: 2, PLAT: 3, DRIVER: 4, GOODS: 5, DEST: 6, STATUS: 7, BY: 8, CREATED: 9, UPDATED: 10, NOTES: 11, START: 12, FINISH: 13, OUT: 14 };
+
+// Aksi scan: siapa boleh, dari status apa ke status apa
+const SCAN_ACTIONS = {
+  start:    { role: 'checker',  from: ST.WAIT,    to: ST.LOADING, col: T.START,  label: 'Start Loading' },
+  finish:   { role: 'checker',  from: ST.LOADING, to: ST.DONE,    col: T.FINISH, label: 'Finish Loading' },
+  truckout: { role: 'security', from: ST.DONE,    to: ST.OUT,     col: T.OUT,    label: 'Truck Out' }
+};
+
+// ------------------------------------------------------------
+// WEB APP ENTRY POINTS
+// ------------------------------------------------------------
+function doGet() {
+  return HtmlService.createHtmlOutputFromFile('index')
+    .setTitle('TRCM - Warehouse Truck Flow')
+    .addMetaTag('viewport', 'width=device-width, initial-scale=1, viewport-fit=cover')
+    .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+}
+
+// Dipakai bila frontend di-host di luar Apps Script (mis. GitHub Pages).
+// Body: JSON string (dikirim sebagai text/plain agar tanpa preflight CORS).
+function doPost(e) {
+  let req;
+  try {
+    req = JSON.parse(e.postData.contents);
+  } catch (err) {
+    return jsonOut_({ ok: false, error: 'Permintaan tidak valid.' });
+  }
+  return jsonOut_(apiCall(req));
+}
+
+function jsonOut_(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+}
+
+function onOpen() {
+  try {
+    SpreadsheetApp.getUi()
+      .createMenu('TRCM')
+      .addItem('Siapkan sheet (setup)', 'setup')
+      .addItem('Isi data contoh', 'seedDemo')
+      .addToUi();
+  } catch (e) { /* bukan container-bound, abaikan */ }
+}
+
+// ------------------------------------------------------------
+// API UTAMA  (dipanggil lewat google.script.run.apiCall atau doPost)
+// Selalu mengembalikan {ok:true,data} atau {ok:false,error}
+// ------------------------------------------------------------
+class UserError extends Error {}
+
+function apiCall(req) {
+  try {
+    req = req || {};
+    const action = String(req.action || '');
+    const payload = req.payload || {};
+
+    if (action === 'config') return { ok: true, data: getConfig_() };
+
+    if (action === 'login') {
+      auth_(req);
+      return { ok: true, data: { role: req.role } };
+    }
+
+    if (action === 'dashboard') {
+      auth_(req);
+      return { ok: true, data: dashboard_() };
+    }
+
+    const writers = {
+      addPlan:            { roles: ['admin'],    fn: addPlan_ },
+      cancelPlan:         { roles: ['admin'],    fn: cancelPlan_ },
+      ticketFromPlan:     { roles: ['security'], fn: ticketFromPlan_ },
+      ticketManual:       { roles: ['security'], fn: ticketManual_ },
+      scan:               { roles: ['checker', 'security'], fn: scan_ }
+    };
+    const w = writers[action];
+    if (!w) throw new UserError('Aksi tidak dikenal: ' + action);
+    auth_(req, w.roles);
+
+    // Kunci agar dua orang yang menekan tombol bersamaan tidak membuat ID ganda
+    const lock = LockService.getScriptLock();
+    if (!lock.tryLock(20000)) throw new UserError('Server sedang sibuk, coba lagi sebentar.');
+    try {
+      return { ok: true, data: w.fn(payload, req) };
+    } finally {
+      lock.releaseLock();
+    }
+  } catch (err) {
+    if (!(err instanceof UserError)) console.error(err && err.stack ? err.stack : err);
+    return { ok: false, error: err.message || String(err) };
+  }
+}
+
+function getConfig_() {
+  return {
+    app: 'TRCM',
+    tz: TZ,
+    pinRequired: {
+      admin: !!ROLE_PINS.admin,
+      security: !!ROLE_PINS.security,
+      checker: !!ROLE_PINS.checker
+    }
+  };
+}
+
+function auth_(req, allowedRoles) {
+  const role = String(req.role || '');
+  if (!ROLE_PINS.hasOwnProperty(role)) throw new UserError('Role tidak dikenal.');
+  const pin = ROLE_PINS[role];
+  if (pin && String(req.pin || '') !== String(pin)) throw new UserError('PIN salah.');
+  if (allowedRoles && allowedRoles.indexOf(role) === -1) {
+    throw new UserError('Role ' + role + ' tidak berhak melakukan aksi ini.');
+  }
+}
+
+// ------------------------------------------------------------
+// HELPER: sheet, baca/tulis
+// ------------------------------------------------------------
+function ss_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  if (!ss) throw new UserError('Script belum terhubung ke Google Sheet. Buka dari Extensions > Apps Script di dalam Sheet.');
+  return ss;
+}
+
+// Pastikan sheet + header ada. Aman dipanggil berulang.
+function sheet_(name) {
+  const ss = ss_();
+  let sh = ss.getSheetByName(name);
+  const headers = HEADERS[name];
+  if (!sh) {
+    sh = ss.insertSheet(name);
+    formatSheet_(sh, name);
+  } else if (sh.getLastColumn() < headers.length || sh.getRange(1, 1).getValue() !== headers[0]) {
+    // sheet lama / header kurang -> lengkapi tanpa menghapus data
+    formatSheet_(sh, name);
+  }
+  return sh;
+}
+
+function formatSheet_(sh, name) {
+  const headers = HEADERS[name];
+  sh.getRange(1, 1, 1, headers.length).setValues([headers])
+    .setFontWeight('bold').setBackground('#0e1b33').setFontColor('#ffffff');
+  sh.setFrozenRows(1);
+
+  // Kolom teks supaya tanggal/jam/plat TIDAK diubah Sheets menjadi tipe Date/angka.
+  // (Ini penyebab klasik data kosong di aplikasi: objek Date tidak bisa dikirim ke browser.)
+  const textCols = {
+    Admin_Plan: [P.DATE, P.TIME, P.PLAT, P.CREATED],
+    Tickets: [T.DATE, T.PLAT, T.CREATED, T.UPDATED, T.START, T.FINISH, T.OUT],
+    Scan_Log: [0, 1, 2]
+  }[name];
+  textCols.forEach(function (c) {
+    sh.getRange(2, c + 1, sh.getMaxRows() - 1, 1).setNumberFormat('@');
+  });
+
+  if (name === SHEETS.TICKET) {
+    const rng = sh.getRange(2, T.STATUS + 1, sh.getMaxRows() - 1, 1);
+    const colors = [[ST.WAIT, '#dcfce7'], [ST.LOADING, '#ffedd5'], [ST.DONE, '#ccfbf1'], [ST.OUT, '#ede9fe']];
+    sh.setConditionalFormatRules(colors.map(function (c) {
+      return SpreadsheetApp.newConditionalFormatRule().whenTextEqualTo(c[0]).setBackground(c[1]).setRanges([rng]).build();
+    }));
+  }
+  sh.autoResizeColumns(1, headers.length);
+}
+
+// Baca baris data terakhir (maks MAX_ROWS_READ) -> [{row: nomorBarisSheet, v: [...]}]
+function readRows_(sh, nCols) {
+  const last = sh.getLastRow();
+  if (last < 2) return [];
+  const start = Math.max(2, last - MAX_ROWS_READ + 1);
+  const values = sh.getRange(start, 1, last - start + 1, nCols).getValues();
+  return values.map(function (v, i) { return { row: start + i, v: v }; });
+}
+
+function nowStr_() { return Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm:ss'); }
+function todayStr_() { return Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd'); }
+function daysAgoStr_(n) { return Utilities.formatDate(new Date(Date.now() - n * 86400000), TZ, 'yyyy-MM-dd'); }
+
+// Nilai sel -> teks aman (Date dari Sheets diubah ke teks)
+function cellText_(v, kind) {
+  if (v instanceof Date) {
+    return Utilities.formatDate(v, TZ, kind === 'time' ? 'HH:mm' : (kind === 'datetime' ? 'yyyy-MM-dd HH:mm:ss' : 'yyyy-MM-dd'));
+  }
+  return v === null || v === undefined ? '' : String(v);
+}
+
+// ------------------------------------------------------------
+// HELPER: normalisasi & validasi input
+// ------------------------------------------------------------
+function normPlat_(s) { return String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); }
+
+// "b1234abc" -> "B 1234 ABC"
+function fmtPlat_(s) {
+  const n = normPlat_(s);
+  const m = /^([A-Z]{1,2})(\d{1,4})([A-Z]{0,3})$/.exec(n);
+  return m ? [m[1], m[2], m[3]].filter(Boolean).join(' ') : n;
+}
+
+function clean_(s, max, label, required) {
+  let t = String(s === null || s === undefined ? '' : s).replace(/\s+/g, ' ').trim();
+  t = t.replace(/^[=+\-@]+/, ''); // cegah formula injection di Sheet
+  if (t.length > max) t = t.substring(0, max);
+  if (required && !t) throw new UserError(label + ' wajib diisi.');
+  return t;
+}
+
+function checkPlat_(s) {
+  const n = normPlat_(s);
+  if (!/^[A-Z]{1,2}\d{1,4}[A-Z]{0,3}$/.test(n)) {
+    throw new UserError('No plat tidak valid. Contoh: B 1234 ABC');
+  }
+  return fmtPlat_(n);
+}
+
+function checkDate_(s) {
+  const t = String(s || '');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(t) || isNaN(new Date(t + 'T00:00:00Z').getTime())) throw new UserError('Tanggal tidak valid.');
+  return t;
+}
+
+function checkTime_(s) {
+  const t = String(s || '');
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(t)) throw new UserError('Waktu tidak valid (format HH:mm).');
+  return t;
+}
+
+// ------------------------------------------------------------
+// MAPPER baris -> objek
+// ------------------------------------------------------------
+function toPlan_(r) {
+  const v = r.v;
+  return {
+    no: Number(v[P.NO]),
+    tanggal: cellText_(v[P.DATE], 'date'),
+    waktu: cellText_(v[P.TIME], 'time'),
+    noPlat: cellText_(v[P.PLAT]),
+    driver: cellText_(v[P.DRIVER]),
+    jenisBarang: cellText_(v[P.GOODS]),
+    tujuan: cellText_(v[P.DEST]),
+    statusPlan: cellText_(v[P.STATUS]) || 'Planned'
+  };
+}
+
+function toTicket_(r) {
+  const v = r.v;
+  return {
+    ticketId: cellText_(v[T.ID]),
+    planNo: v[T.PLAN] === '' ? '' : Number(v[T.PLAN]),
+    tanggal: cellText_(v[T.DATE], 'date'),
+    noPlat: cellText_(v[T.PLAT]),
+    driver: cellText_(v[T.DRIVER]),
+    jenisBarang: cellText_(v[T.GOODS]),
+    tujuan: cellText_(v[T.DEST]),
+    status: cellText_(v[T.STATUS]),
+    createdBy: cellText_(v[T.BY]),
+    createdAt: cellText_(v[T.CREATED], 'datetime'),
+    updatedAt: cellText_(v[T.UPDATED], 'datetime'),
+    notes: cellText_(v[T.NOTES]),
+    startAt: cellText_(v[T.START], 'datetime'),
+    finishAt: cellText_(v[T.FINISH], 'datetime'),
+    outAt: cellText_(v[T.OUT], 'datetime')
+  };
+}
+
+function isActive_(t) { return t.status !== ST.OUT; }
+
+// ------------------------------------------------------------
+// READ: dashboard
+// ------------------------------------------------------------
+function dashboard_() {
+  const from = daysAgoStr_(DAYS_BACK);
+  const tickets = readRows_(sheet_(SHEETS.TICKET), HEADERS.Tickets.length)
+    .map(toTicket_)
+    .filter(function (t) { return t.ticketId && (isActive_(t) || t.tanggal >= from); });
+
+  const byPlan = {};
+  tickets.forEach(function (t) { if (t.planNo !== '') byPlan[t.planNo] = t.ticketId; });
+
+  const plans = readRows_(sheet_(SHEETS.PLAN), HEADERS.Admin_Plan.length)
+    .map(toPlan_)
+    .filter(function (p) { return p.no && p.tanggal >= from; })
+    .map(function (p) { p.ticketId = byPlan[p.no] || ''; return p; });
+
+  return { plans: plans, tickets: tickets, today: todayStr_(), serverNow: nowStr_() };
+}
+
+// ------------------------------------------------------------
+// WRITE: Admin Plan
+// ------------------------------------------------------------
+function addPlan_(d, req) {
+  const plan = {
+    tanggal: checkDate_(d.tanggal),
+    waktu: checkTime_(d.waktu),
+    noPlat: checkPlat_(d.noPlat),
+    driver: clean_(d.driver, 60, 'Driver', true),
+    jenisBarang: clean_(d.jenisBarang, 60, 'Jenis barang', true),
+    tujuan: clean_(d.tujuan, 60, 'Tujuan', true)
+  };
+
+  const sh = sheet_(SHEETS.PLAN);
+  const rows = readRows_(sh, HEADERS.Admin_Plan.length);
+  let maxNo = 0;
+  rows.forEach(function (r) {
+    const p = toPlan_(r);
+    if (p.no > maxNo) maxNo = p.no;
+    if (p.tanggal === plan.tanggal && normPlat_(p.noPlat) === normPlat_(plan.noPlat) && p.statusPlan === 'Planned') {
+      throw new UserError('Plan untuk ' + plan.noPlat + ' pada ' + plan.tanggal + ' sudah ada (No ' + p.no + ').');
+    }
+  });
+
+  plan.no = maxNo + 1;
+  plan.statusPlan = 'Planned';
+  sh.appendRow([plan.no, plan.tanggal, plan.waktu, plan.noPlat, plan.driver, plan.jenisBarang, plan.tujuan, 'Planned', nowStr_(), clean_(req.name, 40, '', false) || 'Admin']);
+  return plan;
+}
+
+function cancelPlan_(d) {
+  const sh = sheet_(SHEETS.PLAN);
+  const hit = readRows_(sh, HEADERS.Admin_Plan.length).filter(function (r) { return Number(r.v[P.NO]) === Number(d.no); })[0];
+  if (!hit) throw new UserError('Plan tidak ditemukan.');
+  const status = cellText_(hit.v[P.STATUS]) || 'Planned';
+  if (status !== 'Planned') throw new UserError('Plan berstatus ' + status + ', tidak bisa dibatalkan.');
+  sh.getRange(hit.row, P.STATUS + 1).setValue('Cancelled');
+  return { no: Number(d.no), statusPlan: 'Cancelled' };
+}
+
+// ------------------------------------------------------------
+// WRITE: Ticket
+// ------------------------------------------------------------
+function activeTicketByPlat_(tickets, plat) {
+  const n = normPlat_(plat);
+  for (let i = tickets.length - 1; i >= 0; i--) {
+    if (isActive_(tickets[i]) && normPlat_(tickets[i].noPlat) === n) return tickets[i];
+  }
+  return null;
+}
+
+function nextTicketId_(tickets) {
+  const prefix = 'TKT-' + Utilities.formatDate(new Date(), TZ, 'yyyyMMdd') + '-';
+  let max = 0;
+  tickets.forEach(function (t) {
+    if (t.ticketId.indexOf(prefix) === 0) {
+      const n = parseInt(t.ticketId.substring(prefix.length), 10);
+      if (n > max) max = n;
+    }
+  });
+  return prefix + ('0000' + (max + 1)).slice(-4);
+}
+
+function createTicket_(data, createdBy, tickets) {
+  const sh = sheet_(SHEETS.TICKET);
+  const id = nextTicketId_(tickets);
+  const now = nowStr_();
+  sh.appendRow([
+    id, data.planNo === '' ? '' : data.planNo, data.tanggal, data.noPlat, data.driver, data.jenisBarang, data.tujuan,
+    ST.WAIT, createdBy, now, now, data.notes || '', '', '', ''
+  ]);
+  log_(id, data.noPlat, 'security', ST.WAIT, createdBy, 'Ticket dibuat');
+  return {
+    ticketId: id, planNo: data.planNo, tanggal: data.tanggal, noPlat: data.noPlat, driver: data.driver,
+    jenisBarang: data.jenisBarang, tujuan: data.tujuan, status: ST.WAIT, createdBy: createdBy,
+    createdAt: now, updatedAt: now, notes: data.notes || '', startAt: '', finishAt: '', outAt: ''
+  };
+}
+
+function ticketFromPlan_(d, req) {
+  const planRows = readRows_(sheet_(SHEETS.PLAN), HEADERS.Admin_Plan.length);
+  const hit = planRows.filter(function (r) { return Number(r.v[P.NO]) === Number(d.no); })[0];
+  if (!hit) throw new UserError('Plan tidak ditemukan.');
+  const plan = toPlan_(hit);
+  if (plan.statusPlan === 'Cancelled') throw new UserError('Plan ini sudah dibatalkan Admin.');
+  if (plan.statusPlan === 'Ticketed') throw new UserError('Ticket untuk plan ini sudah dibuat.');
+
+  const tickets = readRows_(sheet_(SHEETS.TICKET), HEADERS.Tickets.length).map(toTicket_);
+  const dup = activeTicketByPlat_(tickets, plan.noPlat);
+  if (dup) throw new UserError('Truk ' + plan.noPlat + ' masih punya ticket aktif (' + dup.ticketId + ', ' + dup.status + ').');
+
+  const ticket = createTicket_({
+    planNo: plan.no, tanggal: plan.tanggal, noPlat: plan.noPlat, driver: plan.driver,
+    jenisBarang: plan.jenisBarang, tujuan: plan.tujuan, notes: 'Dari Admin Plan'
+  }, clean_(req.name, 40, '', false) || 'Security', tickets);
+
+  sheet_(SHEETS.PLAN).getRange(hit.row, P.STATUS + 1).setValue('Ticketed');
+  return ticket;
+}
+
+function ticketManual_(d, req) {
+  const noPlat = checkPlat_(d.noPlat);
+  const data = {
+    planNo: '',
+    tanggal: todayStr_(),
+    noPlat: noPlat,
+    driver: clean_(d.driver, 60, 'Driver', true),
+    jenisBarang: clean_(d.jenisBarang, 60, 'Jenis barang', true),
+    tujuan: clean_(d.tujuan, 60, 'Tujuan', true),
+    notes: 'Dibuat manual (tidak ada di plan)'
+  };
+
+  // Bila truk ini sebenarnya ada di plan hari ini, arahkan memakai plan
+  const inPlan = readRows_(sheet_(SHEETS.PLAN), HEADERS.Admin_Plan.length).map(toPlan_).filter(function (p) {
+    return p.statusPlan === 'Planned' && p.tanggal === data.tanggal && normPlat_(p.noPlat) === normPlat_(noPlat);
+  })[0];
+  if (inPlan) throw new UserError(noPlat + ' ada di Admin Plan hari ini. Buat ticket dari daftar plan.');
+
+  const tickets = readRows_(sheet_(SHEETS.TICKET), HEADERS.Tickets.length).map(toTicket_);
+  const dup = activeTicketByPlat_(tickets, noPlat);
+  if (dup) throw new UserError('Truk ' + noPlat + ' masih punya ticket aktif (' + dup.ticketId + ', ' + dup.status + ').');
+
+  return createTicket_(data, clean_(req.name, 40, '', false) || 'Security', tickets);
+}
+
+// ------------------------------------------------------------
+// WRITE: Scan barcode (Start / Finish / Truck Out)
+// payload: { type: 'start'|'finish'|'truckout', code: 'TKT-...' atau no plat }
+// ------------------------------------------------------------
+function scan_(d, req) {
+  const act = SCAN_ACTIONS[String(d.type)];
+  if (!act) throw new UserError('Jenis scan tidak dikenal.');
+  if (req.role !== act.role) throw new UserError(act.label + ' hanya untuk role ' + act.role + '.');
+
+  const code = clean_(d.code, 40, 'Kode ticket', true).toUpperCase();
+  const sh = sheet_(SHEETS.TICKET);
+  const rows = readRows_(sh, HEADERS.Tickets.length);
+
+  // Cari: persis Ticket ID dulu, lalu No Plat (ticket aktif terbaru)
+  let hit = null;
+  for (let i = rows.length - 1; i >= 0; i--) {
+    if (String(rows[i].v[T.ID]).toUpperCase() === code) { hit = rows[i]; break; }
+  }
+  if (!hit) {
+    const n = normPlat_(code);
+    for (let j = rows.length - 1; j >= 0; j--) {
+      if (normPlat_(rows[j].v[T.PLAT]) === n && cellText_(rows[j].v[T.STATUS]) !== ST.OUT) { hit = rows[j]; break; }
+    }
+  }
+  if (!hit) throw new UserError('Ticket "' + code + '" tidak ditemukan. Periksa barcode atau no plat.');
+
+  const t = toTicket_(hit);
+
+  if (t.status === act.to) {
+    const when = { start: t.startAt, finish: t.finishAt, truckout: t.outAt }[d.type];
+    throw new UserError('Sudah berstatus ' + t.status + (when ? ' sejak ' + when : '') + '.');
+  }
+  if (t.status !== act.from) {
+    throw new UserError('Ticket berstatus "' + t.status + '". ' + act.label + ' butuh status "' + act.from + '".');
+  }
+
+  const now = nowStr_();
+  sh.getRange(hit.row, T.STATUS + 1).setValue(act.to);
+  sh.getRange(hit.row, T.UPDATED + 1).setValue(now);
+  sh.getRange(hit.row, act.col + 1).setValue(now);
+
+  const by = clean_(req.name, 40, '', false) || req.role;
+  log_(t.ticketId, t.noPlat, req.role, act.to, by, act.label);
+
+  t.status = act.to;
+  t.updatedAt = now;
+  if (d.type === 'start') t.startAt = now;
+  if (d.type === 'finish') t.finishAt = now;
+  if (d.type === 'truckout') t.outAt = now;
+  return t;
+}
+
+function log_(ticketId, noPlat, role, statusBaru, scannerBy, keterangan) {
+  sheet_(SHEETS.LOG).appendRow([nowStr_(), ticketId, noPlat, role, statusBaru, scannerBy, keterangan]);
+}
+
+// ------------------------------------------------------------
+// SETUP (jalankan sekali dari menu TRCM > Siapkan sheet)
+// ------------------------------------------------------------
+function setup() {
+  Object.keys(HEADERS).forEach(function (name) { sheet_(name); });
+  const def = ss_().getSheetByName('Sheet1');
+  if (def && def.getLastRow() === 0 && ss_().getSheets().length > 1) ss_().deleteSheet(def);
+  SpreadsheetApp.getActive().toast('Sheet TRCM siap dipakai.', 'TRCM', 5);
+}
+
+// Data contoh untuk uji coba (jalankan dari menu TRCM > Isi data contoh)
+function seedDemo() {
+  setup();
+  const today = todayStr_();
+  const sample = [
+    ['08:00', 'B 9051 KYA', 'Budi Santoso', 'Karton', 'Gudang A'],
+    ['09:30', 'B 9372 TXC', 'Andi Pratama', 'Palet', 'Gudang B'],
+    ['11:00', 'F 8123 GH', 'Rudi Hartono', 'Drum', 'Gudang C']
+  ];
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    sample.forEach(function (s) {
+      try {
+        addPlan_({ tanggal: today, waktu: s[0], noPlat: s[1], driver: s[2], jenisBarang: s[3], tujuan: s[4] }, { name: 'Seed' });
+      } catch (e) { /* sudah ada, lewati */ }
+    });
+  } finally {
+    lock.releaseLock();
+  }
+  SpreadsheetApp.getActive().toast('Data contoh ditambahkan.', 'TRCM', 5);
+}

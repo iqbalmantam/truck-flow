@@ -1,0 +1,143 @@
+# TRCM - Warehouse Truck Flow
+
+Aplikasi web untuk mengelola alur truk gudang dengan ticket barcode. Data disimpan di **Google Sheets**, backend memakai **Google Apps Script**.
+
+## Alur proses
+
+| Step | Role | Aksi | Status ticket |
+|------|------|------|---------------|
+| 1 | Admin | Buat appointment di Admin Plan | Total Plan Daily |
+| 2 | Security | Create Ticket dari list plan. Jika truk tidak ada di plan, buat ticket manual | Waiting Bongkar |
+| 3 | Checker | Scan barcode = Start Loading | Sedang Bongkar |
+| 4 | Checker | Scan barcode = Finish Loading | Selesai Bongkar |
+| 5 | Security | Scan barcode = Truck Out | Truck Keluar |
+
+Alur dikunci di server: status tidak bisa dilompati, dan tiap langkah hanya bisa dilakukan role yang berhak.
+
+## File
+
+| File | Fungsi |
+|------|--------|
+| `Code.gs` | Backend Apps Script (validasi, lock, tulis ke Sheets) |
+| `index.html` | Tampilan aplikasi. Bisa dipakai juga sebagai demo lokal tanpa backend |
+| `README.md` | Panduan ini |
+
+---
+
+## Setup Google Sheets + Apps Script (sekitar 10 menit)
+
+### 1. Buat Google Sheet
+1. Buka [sheets.new](https://sheets.new).
+2. Beri nama file, misalnya **TRCM Warehouse**.
+
+### 2. Buka Apps Script dari dalam Sheet
+Menu **Extensions → Apps Script**. Penting: buka lewat menu ini supaya script otomatis terhubung ke Sheet tadi.
+
+### 3. Pasang backend (`Code.gs`)
+1. Di editor, klik file **Code.gs** yang sudah ada.
+2. Hapus isinya, lalu paste seluruh isi `Code.gs` dari repo ini.
+
+### 4. Pasang tampilan (`index.html`)
+1. Klik tombol **+** di samping "Files" → **HTML**.
+2. Namanya harus tepat **`index`** (editor menambah `.html` sendiri).
+3. Hapus isi bawaan, lalu paste seluruh isi `index.html`.
+4. Tekan **Ctrl+S** (simpan).
+
+### 5. Siapkan sheet otomatis
+1. Pilih fungsi **`setup`** pada dropdown di atas editor, lalu klik **Run**.
+2. Pertama kali akan muncul izin akses: **Review permissions** → pilih akun Google → **Advanced** → **Go to (nama project) (unsafe)** → **Allow**. Ini normal untuk script buatanmu sendiri.
+3. Kembali ke Sheet. Tiga sheet sudah dibuat: `Admin_Plan`, `Tickets`, `Scan_Log`.
+4. Opsional, untuk uji coba: jalankan fungsi **`seedDemo`** (isi 3 plan contoh).
+
+Setelah ini, di Sheet akan ada menu **TRCM** (Siapkan sheet, Isi data contoh). Muncul setelah Sheet dibuka ulang.
+
+### 6. Deploy sebagai Web App
+1. Klik **Deploy → New deployment**.
+2. Klik ikon roda gigi → **Web app**.
+3. Isi:
+   - Description: `TRCM v1`
+   - Execute as: **Me**
+   - Who has access: **Anyone** (atau **Anyone within <domain>** bila perusahaan memakai Google Workspace, lebih aman)
+4. Klik **Deploy**, lalu salin **Web app URL** (berakhiran `/exec`).
+5. Buka URL itu di HP/komputer. Bagikan URL yang sama ke Admin, Security, dan Checker.
+
+### 7. Setiap kali kode diubah
+Simpan, lalu **Deploy → Manage deployments → ikon pensil → Version: New version → Deploy**. URL tetap sama. Tanpa langkah ini, perubahan tidak muncul di URL `/exec`.
+
+---
+
+## Cara pakai di lapangan
+
+**Admin**: tab Plan → pilih tanggal → **Tambah plan** (tanggal, jam, no plat, driver, barang, tujuan).
+
+**Security**
+1. Tab **Ticket** → pilih truk dari daftar plan → **Buat**. Gate pass dengan barcode muncul, tekan **Cetak** (format 80 mm) atau tunjukkan layarnya ke driver.
+2. Truk tidak ada di daftar? Buka **Truk tidak ada di plan? Buat ticket manual**. Jika plat ternyata ada di plan hari ini, aplikasi menawarkan "Buat dari plan".
+3. Saat truk keluar: tab **Truck Out** → scan barcode.
+
+**Checker**: tab **Scan** → pilih **Start Loading** atau **Finish Loading** → scan barcode.
+
+**Monitor** (semua role): papan 4 kolom status, lama tiap truk di statusnya, rata-rata waktu tunggu dan bongkar. Ketuk kartu untuk melihat detail dan mencetak ulang ticket. Data diperbarui otomatis tiap 15 detik.
+
+### Cara scan
+- **Scanner barcode USB/Bluetooth** (paling cepat): kursor sudah ada di kolom kode, scan, selesai (scanner mengirim Enter otomatis).
+- **Kamera HP**: tombol kamera di samping kolom kode.
+- **Manual**: ketik Ticket ID atau no plat, tekan tombol proses.
+
+---
+
+## Opsi: PIN per role
+
+Di `Code.gs` bagian atas:
+
+```js
+const ROLE_PINS = { admin: '1111', security: '2222', checker: '3333' };
+```
+
+Kosong (`''`) berarti tanpa PIN. Ini pengaman ringan agar role tidak tertukar, bukan pengganti pembatasan akses Google (gunakan "Anyone within domain" bila memungkinkan). Setelah mengubah, deploy ulang (langkah 7).
+
+## Opsi: kamera tidak jalan di URL Apps Script
+
+Web App Apps Script tampil di dalam iframe, dan sebagian browser/HP memblokir kamera di sana. Bila itu terjadi, host `index.html` di GitHub Pages (kamera berjalan normal di HTTPS biasa) dan arahkan ke backend:
+
+1. Di `index.html` cari baris `const API_URL = '';` lalu isi dengan URL Web App `/exec`:
+   ```js
+   const API_URL = 'https://script.google.com/macros/s/XXXXXXXX/exec';
+   ```
+2. Push ke repo, aktifkan **Settings → Pages → Deploy from branch → main / root**.
+3. Buka `https://iqbalmantam.github.io/truck-Flow/`.
+
+Mode ini memakai `doPost` di `Code.gs` (sudah tersedia). Web App harus di-deploy dengan akses **Anyone**.
+
+## Demo lokal (tanpa Google)
+
+Buka `index.html` langsung di browser (atau lewat GitHub Pages tanpa mengisi `API_URL`). Aplikasi masuk **mode demo**: data tersimpan di browser (localStorage) dan tidak hilang saat refresh, ada tombol "Reset data demo".
+
+---
+
+## Yang diperbaiki dari versi sebelumnya
+
+**Bug**
+- **Data dashboard bisa kosong**: Sheets mengubah teks tanggal/jam menjadi objek `Date`, yang tidak bisa dikirim ke browser oleh `google.script.run`. Kolom kini berformat teks dan nilai dinormalkan di server.
+- **Ticket ID dan nomor plan bisa ganda**: ID dibuat dari jumlah baris (rusak jika ada baris dihapus, dan dua orang menekan bersamaan). Kini dihitung dari nomor terbesar dan dikunci dengan `LockService`.
+- **Truk tidak bisa datang lagi**: dulu satu no plat hanya bisa punya satu ticket seumur hidup. Kini hanya diblokir bila ticket sebelumnya belum `Truck Keluar`.
+- **Ticket dari plan**: pengecekan duplikat kini per plan dan status plan menjadi `Ticketed`, sehingga plan yang sama tidak bisa dibuatkan ticket dua kali.
+- **Role tidak diperiksa di server**: siapa pun bisa memanggil aksi role lain. Kini setiap aksi dicek role (dan PIN bila diisi).
+- **Alur status**: status tak dikenal lolos validasi. Kini setiap langkah wajib dari status yang tepat.
+- **Log scan**: kolom `Scanner_By` sama dengan `Role`. Kini berisi nama petugas.
+- **Demo**: `id` tombol kamera ganda (Finish Loading tidak bisa menghentikan kamera), `ring` CSS tidak valid, `showToast(err)` menampilkan objek, data hilang saat refresh, rentan XSS lewat `innerHTML`.
+
+**Performa**
+- Server hanya membaca 800 baris terakhir per sheet dan hanya mengirim data N hari terakhir plus ticket yang masih aktif.
+- Tailwind CDN dan Font Awesome diganti CSS sendiri dan ikon SVG inline (lebih ringan dan tidak bergantung CDN untuk tampilan).
+- Library kamera dan barcode dimuat saat dibutuhkan.
+- Polling 15 detik berhenti saat tab tidak terlihat.
+
+**Fitur baru**
+- Monitor papan status, rata-rata waktu tunggu dan bongkar, batalkan plan, cari plan, cetak ulang ticket, gate pass siap cetak 80 mm, bunyi dan getar saat scan, kolom `Start_At`, `Finish_At`, `Out_At` di sheet `Tickets`.
+
+## Catatan data
+
+- Edit data langsung di Sheet boleh, tetapi jangan mengubah urutan kolom dan jangan menghapus baris header.
+- Setelah berbulan-bulan, pindahkan baris lama ke sheet arsip (potong baris di atas, biarkan header). Aplikasi tetap cepat karena hanya membaca baris terbaru.
+- Sheet `Tickets` yang sudah ada (12 kolom) otomatis dilengkapi 3 kolom baru saat aplikasi dibuka.
