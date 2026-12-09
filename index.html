@@ -89,7 +89,7 @@ h1,h2,h3,p{margin:0}
 .brand{display:flex;align-items:center;gap:11px;margin-right:auto;min-width:0}
 .mark{width:42px;height:42px;border-radius:12px;background:linear-gradient(145deg,#ffd166,var(--amber2));color:#0c1a2e;display:grid;place-items:center;flex:none;box-shadow:0 1px 0 rgba(255,255,255,.55) inset,0 6px 14px -4px rgba(255,149,0,.55)}
 .mark .ic{width:25px;height:25px;stroke-width:2.2}
-.brand b{font-family:var(--fd);font-size:27px;letter-spacing:.12em;line-height:1;display:block}
+.brand h1{font-family:var(--fd);font-size:27px;letter-spacing:.12em;line-height:1;display:block;font-weight:700}
 .brand small{display:block;font-size:12px;color:#a9bad2;line-height:1.25;letter-spacing:.04em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pill{display:inline-flex;align-items:center;gap:7px;font-size:12px;font-weight:600;padding:5px 11px;border-radius:99px;background:rgba(255,255,255,.08);color:#d9e3f2;white-space:nowrap;box-shadow:0 0 0 1px rgba(255,255,255,.08) inset}
 .pill i{width:8px;height:8px;border-radius:50%;background:#4ade80;box-shadow:0 0 0 0 rgba(74,222,128,.6);animation:pulse 2.4s infinite}
@@ -99,7 +99,7 @@ h1,h2,h3,p{margin:0}
 .me{display:flex;align-items:center;gap:8px}
 .me-name{font-size:13px;line-height:1.2;text-align:right;max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
 .me-name small{display:block;color:#a9bad2;font-size:12px;font-weight:500}
-.hbtn{width:44px;height:44px;border-radius:12px;border:0;background:rgba(255,255,255,.08);color:#fff;display:grid;place-items:center;cursor:pointer;box-shadow:0 0 0 1px rgba(255,255,255,.08) inset;transition:background .15s,transform .1s}
+.hbtn{flex:none;width:44px;height:44px;border-radius:12px;border:0;background:rgba(255,255,255,.08);color:#fff;display:grid;place-items:center;cursor:pointer;box-shadow:0 0 0 1px rgba(255,255,255,.08) inset;transition:background .15s,transform .1s}
 .hbtn:hover{background:rgba(255,255,255,.16)}
 .hbtn:active{transform:scale(.94)}
 .bar{position:absolute;left:0;right:0;bottom:0;height:2px;overflow:hidden;opacity:0;transition:opacity .2s}
@@ -107,7 +107,7 @@ h1,h2,h3,p{margin:0}
 .bar.on{opacity:1}
 @keyframes slide{from{transform:translateX(-100%)}to{transform:translateX(250%)}}
 .demo-bar{background:linear-gradient(90deg,#3a2a00,#5a3d00);color:#ffe3a1;font-size:13px;text-align:center;padding:6px 12px}
-.demo-bar button{background:none;border:0;color:inherit;text-decoration:underline;cursor:pointer;padding:8px 4px}
+.demo-bar button{background:none;border:0;color:inherit;text-decoration:underline;cursor:pointer;padding:0 8px;min-height:44px}
 
 /* ---------- pipeline (rail) ---------- */
 .wrap{max-width:1120px;margin:0 auto;padding:0 16px}
@@ -386,10 +386,23 @@ dialog::backdrop{background:rgba(6,13,23,.62);backdrop-filter:blur(3px)}
   #syncTxt{font-size:12px}
   .me-name{max-width:72px}
   .me{gap:6px}
-  .hbtn{width:42px;height:42px}
-  .brand b{font-size:24px;letter-spacing:.1em}
+  .hbtn{width:44px;height:44px}
+  .me-name{max-width:60px;min-width:0}
+  .me{min-width:0}
+  .brand{min-width:0;flex:0 1 auto}
+  .brand h1{font-size:24px;letter-spacing:.1em}
   .mark{width:38px;height:38px}
   .panel{padding:16px}
+}
+@media(max-width:359px){
+  .me-name{display:none}
+  .brand{gap:8px}
+  .node .who{display:none}
+  .node .nm{font-size:12px}
+  .node{--notch:10px;padding-left:12px}
+  .seg button{font-size:14px;gap:4px;padding:0 2px}
+  .seg .ic{width:16px;height:16px}
+  .demo-bar{font-size:12px}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-delay:0ms!important;transition-duration:.01ms!important}}
 
@@ -438,7 +451,7 @@ dialog::backdrop{background:rgba(6,13,23,.62);backdrop-filter:blur(3px)}
   <div class="top-in">
     <div class="brand">
       <div class="mark"><svg class="ic"><use href="#i-truck"/></svg></div>
-      <div><b>TRCM</b><small>Warehouse Truck Flow</small></div>
+      <div><h1>TRCM</h1><small>Warehouse Truck Flow</small></div>
     </div>
     <button class="hbtn" data-act="theme" id="themeBtn" aria-label="Ganti tema terang/gelap" title="Tema"><svg class="ic"><use href="#i-moon"/></svg></button>
     <span class="pill" id="sync" hidden><i></i><span id="syncTxt">-</span></span>
@@ -457,7 +470,7 @@ dialog::backdrop{background:rgba(6,13,23,.62);backdrop-filter:blur(3px)}
     <ol>
       <li class="node n1" style="--i:0"><span class="num">1</span><span class="cnt" id="cnt1">0</span><span class="nm"><span class="full">Appointment</span><span class="short">Plan</span></span><span class="who">Admin</span></li>
       <li class="node n2" style="--i:1"><span class="num">2</span><span class="cnt" id="cnt2">0</span><span class="nm"><span class="full">Create Ticket</span><span class="short">Ticket</span></span><span class="who">Security</span></li>
-      <li class="node n3" style="--i:2"><span class="num">3</span><span class="cnt" id="cnt3">0</span><span class="nm"><span class="full">Start Loading</span><span class="short">Loading</span></span><span class="who">Checker</span></li>
+      <li class="node n3" style="--i:2"><span class="num">3</span><span class="cnt" id="cnt3">0</span><span class="nm"><span class="full">Start Loading</span><span class="short">Start</span></span><span class="who">Checker</span></li>
       <li class="node n4" style="--i:3"><span class="num">4</span><span class="cnt" id="cnt4">0</span><span class="nm"><span class="full">Finish Loading</span><span class="short">Selesai</span></span><span class="who">Checker</span></li>
       <li class="node n5" style="--i:4"><span class="num">5</span><span class="cnt" id="cnt5">0</span><span class="nm"><span class="full">Truck Out</span><span class="short">Keluar</span></span><span class="who">Security</span></li>
     </ol>
