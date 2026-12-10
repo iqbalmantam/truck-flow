@@ -584,7 +584,8 @@ html.live-full .livewrap{position:fixed;top:env(safe-area-inset-top);right:env(s
    - di luar + API_URL diisi -> fetch ke Web App (mis. GitHub Pages)
    - selain itu            -> DEMO lokal (localStorage)
    ===================================================================== */
-const API_URL = '';            // isi dengan URL Web App (…/exec) bila frontend di-host di luar Apps Script
+const API_URL = 'https://script.google.com/macros/s/AKfycby_4qkNAoXydcPJXqTFEYu1Ku1J7GffiOStDg6TGsZ9oIsa0WDPHXeo5La2TQot25aa_g/exec';
+                               // isi dengan URL Web App (…/exec) bila frontend di-host di luar Apps Script
 const POLL_MS = 15000;
 const TZ_OFFSET = '+07:00';    // WIB
 const ST = { WAIT: 'Waiting Bongkar', LOADING: 'Sedang Bongkar', DONE: 'Selesai Bongkar', OUT: 'Truck Keluar' };

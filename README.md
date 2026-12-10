@@ -128,13 +128,13 @@ Web App Apps Script tampil di dalam iframe, dan sebagian browser/HP memblokir ka
    const API_URL = 'https://script.google.com/macros/s/XXXXXXXX/exec';
    ```
 2. Push ke repo, aktifkan **Settings → Pages → Deploy from branch → main / root**.
-3. Buka `https://iqbalmantam.github.io/truck-Flow/`.
+3. Buka `https://iqbalmantam.github.io/truck-flow/`.
 
 Mode ini memakai `doPost` di `Code.gs` (sudah tersedia). Web App harus di-deploy dengan akses **Anyone**.
 
 ## Demo lokal (tanpa Google)
 
-Buka `index.html` langsung di browser (atau lewat GitHub Pages tanpa mengisi `API_URL`). Aplikasi masuk **mode demo**: data tersimpan di browser (localStorage) dan tidak hilang saat refresh, ada tombol "Reset data demo".
+`API_URL` di repo ini sudah terisi dan tersambung ke data asli. Untuk demo, kosongkan dulu (`const API_URL = '';`), lalu buka `index.html` di browser. Aplikasi masuk **mode demo**: data tersimpan di browser (localStorage) dan tidak hilang saat refresh, ada tombol "Reset data demo".
 
 ---
 
