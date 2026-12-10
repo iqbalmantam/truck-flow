@@ -37,7 +37,8 @@ const ST = {
   WAIT: 'Waiting Bongkar',
   LOADING: 'Sedang Bongkar',
   DONE: 'Selesai Bongkar',
-  OUT: 'Truck Keluar'
+  OUT: 'Truck Keluar',
+  VOID: 'Dibatalkan'   // ticket dari plan yang dihapus Admin (baris disimpan sebagai arsip)
 };
 
 const HEADERS = {
@@ -127,6 +128,7 @@ function apiCall(req) {
     const writers = {
       addPlan:            { roles: ['admin'],    fn: addPlan_ },
       cancelPlan:         { roles: ['admin'],    fn: cancelPlan_ },
+      deletePlan:         { roles: ['admin'],    fn: deletePlan_ },
       ticketFromPlan:     { roles: ['security'], fn: ticketFromPlan_ },
       ticketManual:       { roles: ['security'], fn: ticketManual_ },
       scan:               { roles: ['checker', 'security'], fn: scan_ }
@@ -322,7 +324,7 @@ function toTicket_(r) {
   };
 }
 
-function isActive_(t) { return t.status !== ST.OUT; }
+function isActive_(t) { return t.status !== ST.OUT && t.status !== ST.VOID; }
 
 // ------------------------------------------------------------
 // READ: dashboard
@@ -331,7 +333,7 @@ function dashboard_() {
   const from = daysAgoStr_(DAYS_BACK);
   const tickets = readRows_(sheet_(SHEETS.TICKET), HEADERS.Tickets.length)
     .map(toTicket_)
-    .filter(function (t) { return t.ticketId && (isActive_(t) || t.tanggal >= from); });
+    .filter(function (t) { return t.ticketId && t.status !== ST.VOID && (isActive_(t) || t.tanggal >= from); });
 
   const byPlan = {};
   tickets.forEach(function (t) { if (t.planNo !== '') byPlan[t.planNo] = t.ticketId; });
@@ -382,6 +384,32 @@ function cancelPlan_(d) {
   if (status !== 'Planned') throw new UserError('Plan berstatus ' + status + ', tidak bisa dibatalkan.');
   sh.getRange(hit.row, P.STATUS + 1).setValue('Cancelled');
   return { no: Number(d.no), statusPlan: 'Cancelled' };
+}
+
+// Hapus plan. Bila sudah punya ticket, boleh hanya selama truk belum mulai bongkar
+// (Waiting Bongkar); ticket-nya ditandai 'Dibatalkan' dan hilang dari tampilan.
+function deletePlan_(d, req) {
+  const no = Number(d.no);
+  const psh = sheet_(SHEETS.PLAN);
+  const hit = readRows_(psh, HEADERS.Admin_Plan.length).filter(function (r) { return Number(r.v[P.NO]) === no; })[0];
+  if (!hit) throw new UserError('Plan tidak ditemukan.');
+  const by = clean_(req.name, 40, '', false) || req.role;
+
+  const tsh = sheet_(SHEETS.TICKET);
+  const tk = readRows_(tsh, HEADERS.Tickets.length).filter(function (r) {
+    return r.v[T.PLAN] !== '' && Number(r.v[T.PLAN]) === no && cellText_(r.v[T.STATUS]) !== ST.VOID;
+  })[0];
+  let voided = '';
+  if (tk) {
+    const st = cellText_(tk.v[T.STATUS]);
+    if (st !== ST.WAIT) throw new UserError('Truk sudah diproses (' + st + '), plan tidak bisa dihapus.');
+    voided = String(tk.v[T.ID]);
+    tsh.getRange(tk.row, T.STATUS + 1).setValue(ST.VOID);
+    tsh.getRange(tk.row, T.UPDATED + 1).setValue(nowStr_());
+    log_(voided, cellText_(tk.v[T.PLAT]), req.role, ST.VOID, by, 'Plan #' + no + ' dihapus Admin');
+  }
+  psh.deleteRow(hit.row);
+  return { no: no, deleted: true, ticketId: voided };
 }
 
 // ------------------------------------------------------------
@@ -490,7 +518,7 @@ function scan_(d, req) {
   if (!hit) {
     const n = normPlat_(code);
     for (let j = rows.length - 1; j >= 0; j--) {
-      if (normPlat_(rows[j].v[T.PLAT]) === n && cellText_(rows[j].v[T.STATUS]) !== ST.OUT) { hit = rows[j]; break; }
+      if (normPlat_(rows[j].v[T.PLAT]) === n && cellText_(rows[j].v[T.STATUS]) !== ST.OUT && cellText_(rows[j].v[T.STATUS]) !== ST.VOID) { hit = rows[j]; break; }
     }
   }
   if (!hit) throw new UserError('Ticket "' + code + '" tidak ditemukan. Periksa barcode atau no plat.');

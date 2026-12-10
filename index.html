@@ -663,7 +663,7 @@ const API_URL = 'https://script.google.com/macros/s/AKfycby_4qkNAoXydcPJXqTFEYu1
                                // isi dengan URL Web App (…/exec) bila frontend di-host di luar Apps Script
 const POLL_MS = 15000;
 const TZ_OFFSET = '+07:00';    // WIB
-const ST = { WAIT: 'Waiting Bongkar', LOADING: 'Sedang Bongkar', DONE: 'Selesai Bongkar', OUT: 'Truck Keluar' };
+const ST = { WAIT: 'Waiting Bongkar', LOADING: 'Sedang Bongkar', DONE: 'Selesai Bongkar', OUT: 'Truck Keluar', VOID: 'Dibatalkan' };
 
 const STATUS = {
   'Waiting Bongkar': { k: 'green',  i: 'clock' },
@@ -808,7 +808,7 @@ const Demo = (() => {
     if (!/^[A-Z]{1,2}\d{1,4}[A-Z]{0,3}$/.test(n)) fail('No plat tidak valid. Contoh: B 1234 ABC');
     return fmtPlat(n);
   };
-  const active = plat => [...db.tickets].reverse().find(t => t.status !== ST.OUT && normPlat(t.noPlat) === normPlat(plat));
+  const active = plat => [...db.tickets].reverse().find(t => t.status !== ST.OUT && t.status !== ST.VOID && normPlat(t.noPlat) === normPlat(plat));
   const nextId = () => {
     const p = 'TKT-' + todayStr().replace(/-/g, '') + '-';
     const max = db.tickets.reduce((m, t) => (t.ticketId.startsWith(p) ? Math.max(m, parseInt(t.ticketId.slice(p.length), 10)) : m), 0);
@@ -824,8 +824,8 @@ const Demo = (() => {
     config: () => ({ app: 'TRCM', pinRequired: {} }),
     login: () => ({}),
     dashboard: () => ({
-      plans: db.plans.map(p => { const t = db.tickets.find(x => x.planNo === p.no); return { ...p, ticketId: t ? t.ticketId : '' }; }),
-      tickets: db.tickets, today: todayStr(), serverNow: nowStr()
+      plans: db.plans.map(p => { const t = db.tickets.find(x => x.planNo === p.no && x.status !== ST.VOID); return { ...p, ticketId: t ? t.ticketId : '' }; }),
+      tickets: db.tickets.filter(t => t.status !== ST.VOID), today: todayStr(), serverNow: nowStr()
     }),
     addPlan(d, r) {
       const p = { tanggal: d.tanggal, waktu: d.waktu, noPlat: checkPlat(d.noPlat), driver: clean(d.driver, 60, 'Driver', 1),
@@ -841,6 +841,15 @@ const Demo = (() => {
       const p = db.plans.find(x => x.no === Number(d.no)); if (!p) fail('Plan tidak ditemukan.');
       if (p.statusPlan !== 'Planned') fail('Plan berstatus ' + p.statusPlan + ', tidak bisa dibatalkan.');
       p.statusPlan = 'Cancelled'; save(); return { no: p.no, statusPlan: p.statusPlan };
+    },
+    deletePlan(d) {
+      const i = db.plans.findIndex(x => x.no === Number(d.no)); if (i < 0) fail('Plan tidak ditemukan.');
+      const tk = db.tickets.find(t => t.planNo === db.plans[i].no && t.status !== ST.VOID);
+      if (tk) {
+        if (tk.status !== ST.WAIT) fail('Truk sudah diproses (' + tk.status + '), plan tidak bisa dihapus.');
+        tk.status = ST.VOID;
+      }
+      db.plans.splice(i, 1); save(); return { no: Number(d.no), deleted: true, ticketId: tk ? tk.ticketId : '' };
     },
     ticketFromPlan(d, r) {
       const p = db.plans.find(x => x.no === Number(d.no)); if (!p) fail('Plan tidak ditemukan.');
@@ -867,7 +876,7 @@ const Demo = (() => {
       if (r.role !== roleNeeded) fail(a.title + ' hanya untuk role ' + roleNeeded + '.');
       const code = clean(d.code, 40, 'Kode ticket', 1).toUpperCase();
       let t = [...db.tickets].reverse().find(x => x.ticketId.toUpperCase() === code);
-      if (!t) t = [...db.tickets].reverse().find(x => x.status !== ST.OUT && normPlat(x.noPlat) === normPlat(code));
+      if (!t) t = [...db.tickets].reverse().find(x => x.status !== ST.OUT && x.status !== ST.VOID && normPlat(x.noPlat) === normPlat(code));
       if (!t) fail('Ticket "' + code + '" tidak ditemukan. Periksa barcode atau no plat.');
       if (t.status === a.to) {
         const when = { start: t.startAt, finish: t.finishAt, truckout: t.outAt }[d.type];
@@ -1219,7 +1228,8 @@ VIEWS.plan = {
       const st = p.statusPlan === 'Cancelled' ? badge('Cancelled')
         : t ? `${badge(t.status)}<span class="mono muted" style="font-size:12px">${esc(t.ticketId.slice(-4))}</span>`
         : p.ticketId ? badge('Ticketed') : `<span class="badge b-blue">${icon('calendar')}Belum ticket</span>`;
-      const act = p.statusPlan === 'Planned' ? `<button class="btn btn-danger-ghost btn-sm" data-act="cancel-plan" data-no="${p.no}">Batalkan</button>` : '';
+      const canDelete = !t || t.status === ST.WAIT;   // sudah mulai bongkar -> tidak bisa dihapus
+      const act = canDelete ? `<button class="btn btn-danger-ghost btn-sm" data-act="delete-plan" data-no="${p.no}" aria-label="Hapus plan ${esc(p.noPlat)}">Hapus</button>` : '';
       return `<article class="row plan ${p.statusPlan === 'Cancelled' ? 'cancelled' : ''}">
         <div class="c-time">${esc(p.waktu)}</div><div class="c-plate">${plate(p.noPlat)}</div>
         <div class="c-info"><strong>${esc(p.driver)}</strong><span>${esc(p.jenisBarang)} → ${esc(p.tujuan)}</span></div>
@@ -1485,6 +1495,15 @@ document.addEventListener('click', async e => {
     case 'date-prev': S.date = shiftDate(S.date || S.data.today, -1); refresh(); break;
     case 'date-next': S.date = shiftDate(S.date || S.data.today, 1); refresh(); break;
     case 'date-today': S.date = S.data.today; refresh(); break;
+    case 'delete-plan': {
+      const p = S.data.plans.find(x => x.no === Number(b.dataset.no)); if (!p) break;
+      const t = p.ticketId ? S.data.tickets.find(x => x.ticketId === p.ticketId) : null;
+      const msg = p.noPlat + ' (' + p.waktu + ') akan dihapus.' + (t ? ' Ticket ' + t.ticketId + ' ikut dibatalkan dan hilang dari antrean.' : '');
+      if (!await askConfirm('Hapus plan?', msg, 'Hapus plan', true)) break;
+      try { await api('deletePlan', { no: p.no }); toast('Plan dihapus'); await loadData(); }
+      catch (ex) { toast(ex.message, true); await loadData().catch(() => {}); }
+      break;
+    }
     case 'cancel-plan': {
       const p = S.data.plans.find(x => x.no === Number(b.dataset.no)); if (!p) break;
       if (!await askConfirm('Batalkan plan?', p.noPlat + ' (' + p.waktu + ') akan dibatalkan dan tidak bisa dibuat ticket.', 'Batalkan plan', true)) break;
