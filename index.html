@@ -215,6 +215,11 @@ h1,h2,h3,p{margin:0}
 
 /* ---------- panels ---------- */
 main{padding-top:16px}
+.livewrap{border-radius:18px;overflow:hidden;box-shadow:0 0 0 1px var(--hair),var(--sh1);background:var(--card);position:relative}
+.livewrap iframe{display:block;width:100%;border:0;height:640px;background:var(--card)}
+.livewrap .lv-msg{position:absolute;inset:0;display:grid;place-items:center;color:var(--muted);font-size:14px;padding:24px;text-align:center}
+.dock-sel{margin-top:12px}
+.dock-sel label{display:block;font-size:13px;font-weight:600;margin-bottom:6px;color:var(--muted)}
 .panel{background:var(--card);border-radius:var(--r-lg);padding:18px;box-shadow:var(--sh2),0 0 0 1px var(--hair);margin-bottom:16px}
 .panel-h{display:flex;gap:12px;align-items:center;margin-bottom:14px}
 .panel-h h2,.list-h h2{font-family:var(--fd);font-size:28px;line-height:1.05}
@@ -438,6 +443,7 @@ dialog::backdrop{background:rgba(6,13,23,.62);backdrop-filter:blur(3px)}
   <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
   <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
   <symbol id="i-box" viewBox="0 0 24 24"><path d="M3 7l9-4 9 4v10l-9 4-9-4z"/><path d="M3 7l9 4 9-4M12 11v10"/></symbol>
+  <symbol id="i-warehouse" viewBox="0 0 24 24"><path d="M3 10l9-6 9 6v10H3z"/><path d="M8 20v-6h8v6M8 17h8"/></symbol>
   <symbol id="i-board" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15 4v16"/></symbol>
   <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.5-4.5"/></symbol>
   <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17h.01"/></symbol>
@@ -552,13 +558,15 @@ const STATUS = {
 
 const ROLES = {
   admin:    { label: 'Admin',    desc: 'Buat appointment dan pantau plan harian', icon: 'calendar', steps: [1],
-              tabs: [['plan', 'Plan', 'calendar'], ['monitor', 'Monitor', 'board']] },
+              tabs: [['plan', 'Plan', 'calendar'], ['monitor', 'Monitor', 'board'], ['live', 'Gudang', 'warehouse']] },
   security: { label: 'Security', desc: 'Buat ticket dari plan atau manual, lalu Truck Out', icon: 'shield', steps: [2, 5],
-              tabs: [['ticket', 'Ticket', 'ticket'], ['out', 'Truck Out', 'exit'], ['monitor', 'Monitor', 'board']] },
+              tabs: [['ticket', 'Ticket', 'ticket'], ['out', 'Truck Out', 'exit'], ['monitor', 'Monitor', 'board'], ['live', 'Gudang', 'warehouse']] },
   checker:  { label: 'Checker',  desc: 'Scan ticket untuk Start dan Finish Loading', icon: 'scan', steps: [3, 4],
-              tabs: [['scan', 'Scan', 'scan'], ['monitor', 'Monitor', 'board']] }
+              tabs: [['scan', 'Scan', 'scan'], ['monitor', 'Monitor', 'board'], ['live', 'Gudang', 'warehouse']] }
 };
 
+const DOCK_COUNT = 22;
+const dockName = n => (n <= 12 ? 'D' + n : 'B' + (n - 12));
 const SCAN = {
   start:    { n: 3, color: 'orange', title: 'Start Loading',  verb: 'Mulai bongkar',   from: ST.WAIT,    to: ST.LOADING, icon: 'play',  hint: 'Scan ticket truk yang mulai dibongkar.' },
   finish:   { n: 4, color: 'teal',   title: 'Finish Loading', verb: 'Selesai bongkar', from: ST.LOADING, to: ST.DONE,    icon: 'check', hint: 'Scan ticket truk yang selesai dibongkar.' },
@@ -683,7 +691,7 @@ const Demo = (() => {
   const mkTicket = (d, by) => {
     const now = nowStr();
     const t = { ticketId: nextId(), planNo: d.planNo, tanggal: d.tanggal, noPlat: d.noPlat, driver: d.driver, jenisBarang: d.jenisBarang,
-      tujuan: d.tujuan, status: ST.WAIT, createdBy: by, createdAt: now, updatedAt: now, notes: d.notes, startAt: '', finishAt: '', outAt: '' };
+      tujuan: d.tujuan, status: ST.WAIT, createdBy: by, createdAt: now, updatedAt: now, notes: d.notes, startAt: '', finishAt: '', outAt: '', dock: 0 };
     db.tickets.push(t); return t;
   };
   const actions = {
@@ -740,7 +748,21 @@ const Demo = (() => {
         fail('Sudah berstatus ' + t.status + (when ? ' sejak ' + when : '') + '.');
       }
       if (t.status !== a.from) fail('Ticket berstatus "' + t.status + '". ' + a.title + ' butuh status "' + a.from + '".');
+      let dock = 0;
+      if (d.type === 'start') {
+        const used = {}; db.tickets.forEach(x => { if (x.dock > 0 && (x.status === ST.LOADING || x.status === ST.DONE)) used[x.dock] = x.noPlat; });
+        const want = d.dock ? Number(d.dock) : 0;
+        if (want) {
+          if (!(want >= 1 && want <= DOCK_COUNT) || want !== Math.floor(want)) fail('Dock tidak valid.');
+          if (used[want]) fail('Dock ' + dockName(want) + ' sedang dipakai ' + used[want] + '.');
+          dock = want;
+        } else {
+          for (let n = 1; n <= DOCK_COUNT; n++) if (!used[n]) { dock = n; break; }
+          if (!dock) fail('Semua dock penuh. Truck Out dulu truk yang sudah selesai bongkar.');
+        }
+      }
       const now = nowStr(); t.status = a.to; t.updatedAt = now;
+      if (dock) t.dock = dock;
       if (d.type === 'start') t.startAt = now; else if (d.type === 'finish') t.finishAt = now; else t.outAt = now;
       save(); return t;
     }
@@ -888,9 +910,20 @@ function ticketCard(t) {
   if (t.status === ST.OUT) time = `${icon('clock')}Total di gudang ${fmtDur(parseTs(t.outAt) - parseTs(t.createdAt))}`;
   else time = `${icon('clock')}${fmtDur(nowMs() - parseTs(t.updatedAt))} di status ini`;
   return `<button class="tk c-${m.k}" data-act="open-ticket" data-id="${esc(t.ticketId)}">
-    <div class="tk-top">${plate(t.noPlat)}<span class="tk-id">${esc(t.ticketId.slice(-13))}</span></div>
+    <div class="tk-top">${plate(t.noPlat)}<span class="tk-id">${t.dock ? 'Dock ' + dockName(t.dock) + ' · ' : ''}${esc(t.ticketId.slice(-13))}</span></div>
     <div class="tk-in"><strong>${esc(t.driver)}</strong> <span>${esc(t.jenisBarang)} → ${esc(t.tujuan)}</span></div>
     <div class="tk-time">${time}</div></button>`;
+}
+
+function freeDocks() {
+  const used = new Set(S.data.tickets.filter(t => t.dock > 0 && (t.status === ST.LOADING || t.status === ST.DONE)).map(t => t.dock));
+  const out = []; for (let n = 1; n <= DOCK_COUNT; n++) if (!used.has(n)) out.push(n); return out;
+}
+function dockSelect() {
+  const f = freeDocks(), cur = ($('#dockSel') || {}).value || '';
+  return `<div class="dock-sel"><label for="dockSel">Dock bongkar</label><select class="inp" id="dockSel">
+    <option value="">Otomatis (dock kosong pertama)</option>
+    ${f.map(n => `<option value="${n}" ${String(n) === cur ? 'selected' : ''}>Dock ${dockName(n)}</option>`).join('')}</select></div>`;
 }
 
 function scanPanel(type) {
@@ -903,7 +936,8 @@ function scanPanel(type) {
         <input class="inp" id="code" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go" placeholder="Scan atau ketik TKT-…">
         <button type="button" class="ibtn" data-act="scan-cam" data-type="${type}" aria-label="Buka kamera untuk scan">${icon('camera')}</button>
       </div>
-      <button type="submit" class="btn btn-${a.color} btn-block" id="scanBtn">${icon(a.icon)}${a.verb}</button>
+      ${type === 'start' ? dockSelect() : ''}
+      <button type="submit" class="btn btn-${a.color} btn-block" id="scanBtn" style="margin-top:12px">${icon(a.icon)}${a.verb}</button>
     </form>
     <div id="scanResult" aria-live="polite"></div>
   </section>`;
@@ -923,7 +957,7 @@ function showScanResult(res) {
   if (res.ok) {
     const t = res.t;
     box.innerHTML = `<div class="result ok"><div class="result-top">${icon('check')}Berhasil: ${esc(res.label)}</div>
-      <div class="result-body">${plate(t.noPlat)}<span class="mono">${esc(t.ticketId)}</span>${badge(t.status)}<span class="muted">${esc(clock(t.updatedAt))} WIB</span></div></div>`;
+      <div class="result-body">${plate(t.noPlat)}<span class="mono">${esc(t.ticketId)}</span>${badge(t.status)}${t.dock ? `<span class="mono">Dock ${dockName(t.dock)}</span>` : ''}<span class="muted">${esc(clock(t.updatedAt))} WIB</span></div></div>`;
   } else {
     box.innerHTML = `<div class="result bad"><div class="result-top">${icon('alert')}Tidak bisa diproses</div><p>${esc(res.msg)}</p></div>`;
   }
@@ -938,7 +972,8 @@ async function doScan(type, raw, fromCam) {
   S.busy = true;
   const btn = $('#scanBtn'); if (btn) { btn.disabled = true; }
   try {
-    const t = await api('scan', { type, code });
+    const dk = type === 'start' && $('#dockSel') ? Number($('#dockSel').value) || 0 : 0;
+    const t = await api('scan', { type, code, dock: dk });
     mergeTicket(t); beep(true);
     showScanResult({ ok: true, t, label: SCAN[type].title }); flash(true, SCAN[type].title, t.noPlat, t.status); refresh();
     loadData();
@@ -966,7 +1001,7 @@ function openTicket(t, fresh) {
       <div class="pass-top"><b>TRCM GATE PASS</b><small>${esc(String(t.createdAt).slice(0, 16))}</small></div>
       <div class="pass-plate">${plate(t.noPlat, 'xl')}</div>
       <dl><div><dt>Driver</dt><dd>${esc(t.driver)}</dd></div><div><dt>Jenis barang</dt><dd>${esc(t.jenisBarang)}</dd></div>
-      <div><dt>Tujuan</dt><dd>${esc(t.tujuan)}</dd></div><div><dt>Sumber</dt><dd>${t.planNo !== '' && t.planNo != null ? 'Plan No ' + esc(t.planNo) : 'Manual'}</dd></div></dl>
+      <div><dt>Tujuan</dt><dd>${esc(t.tujuan)}</dd></div>${t.dock ? `<div><dt>Dock</dt><dd>${dockName(t.dock)}</dd></div>` : ''}<div><dt>Sumber</dt><dd>${t.planNo !== '' && t.planNo != null ? 'Plan No ' + esc(t.planNo) : 'Manual'}</dd></div></dl>
       <div class="perf"></div>
       <div class="bc"><svg id="passBarcode" role="img" aria-label="Barcode ${esc(t.ticketId)}"></svg></div>
       <div class="pass-id">${esc(t.ticketId)}</div>
@@ -1140,8 +1175,40 @@ VIEWS.scan = {
   },
   refresh() {
     const a = SCAN[S.scanType];
+    const ds = $('.dock-sel'); if (ds) ds.outerHTML = dockSelect();
     $('#queueBox').innerHTML = queueHTML(a.from, S.scanType === 'start' ? 'Menunggu dibongkar' : 'Sedang dibongkar', S.scanType);
   }
+};
+
+/* ----- Gudang Live (isometrik, digerakkan data ticket) ----- */
+const Live = { frame: null, ready: false };
+function livePost() {
+  const f = Live.frame; if (!f || !Live.ready || !f.contentWindow) return;
+  const th = document.documentElement.getAttribute('data-theme') || (matchMedia('(prefers-color-scheme:dark)').matches ? 'dark' : 'light');
+  f.contentWindow.postMessage({ type: 'trcm:data', tickets: S.data.tickets, serverNow: S.data.serverNow, theme: th, syncAt: S.synced }, '*');
+}
+function liveSize() {
+  const f = Live.frame; if (!f) return;
+  if (innerWidth >= 900) f.style.height = Math.max(640, innerHeight - f.getBoundingClientRect().top - 24) + 'px';
+}
+window.addEventListener('message', e => {
+  const f = Live.frame, d = e.data;
+  if (!f || !d || e.source !== f.contentWindow) return;
+  if (d.type === 'trcm:ready') { Live.ready = true; const m = $('.lv-msg'); if (m) m.remove(); livePost(); }
+  else if (d.type === 'trcm:height' && innerWidth < 900 && d.h > 200) f.style.height = d.h + 'px';
+  else if (d.type === 'trcm:open') { const t = S.data.tickets.find(x => x.ticketId === d.id); if (t) openTicket(t); }
+});
+addEventListener('resize', liveSize);
+VIEWS.live = {
+  html: () => '<div class="livewrap"><div class="lv-msg">Memuat gudang…</div><iframe id="liveFrame" title="Gudang Live: peta isometrik gudang TRCM" loading="eager"></iframe></div>',
+  async mount() {
+    Live.ready = false; const f = Live.frame = $('#liveFrame'); liveSize();
+    try {
+      if (S.mode === 'gas') { f.srcdoc = await api('gudangHtml'); }
+      else f.src = 'gudang.html';
+    } catch (e) { const m = $('.lv-msg'); if (m) m.textContent = 'Gudang gagal dimuat: ' + e.message; }
+  },
+  refresh() { livePost(); }
 };
 
 /* ----- Monitor (semua role) ----- */
@@ -1256,6 +1323,7 @@ function logout() {
 
 function applyTheme(t, save) {
   document.documentElement.setAttribute('data-theme', t);
+  if (typeof livePost === 'function') setTimeout(livePost, 0);
   if (save) store.set('trcm.theme', t);
   const dark = t === 'dark';
   const u = $('#themeBtn use'); if (u) u.setAttribute('href', dark ? '#i-sun' : '#i-moon');

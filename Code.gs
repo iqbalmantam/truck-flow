@@ -42,13 +42,17 @@ const ST = {
 
 const HEADERS = {
   Admin_Plan: ['No', 'Tanggal', 'Waktu', 'No_Plat', 'Driver', 'Jenis_Barang', 'Tujuan', 'Status_Plan', 'Created_At', 'Created_By'],
-  Tickets: ['Ticket_ID', 'Plan_No', 'Tanggal', 'No_Plat', 'Driver', 'Jenis_Barang', 'Tujuan', 'Status', 'Created_By', 'Created_At', 'Updated_At', 'Notes', 'Start_At', 'Finish_At', 'Out_At'],
+  Tickets: ['Ticket_ID', 'Plan_No', 'Tanggal', 'No_Plat', 'Driver', 'Jenis_Barang', 'Tujuan', 'Status', 'Created_By', 'Created_At', 'Updated_At', 'Notes', 'Start_At', 'Finish_At', 'Out_At', 'Dock'],
   Scan_Log: ['Timestamp', 'Ticket_ID', 'No_Plat', 'Role', 'Status_Baru', 'Scanner_By', 'Keterangan']
 };
 
 // Indeks kolom (0-based) agar tidak ada "angka ajaib" tersebar di kode
 const P = { NO: 0, DATE: 1, TIME: 2, PLAT: 3, DRIVER: 4, GOODS: 5, DEST: 6, STATUS: 7, CREATED: 8, BY: 9 };
-const T = { ID: 0, PLAN: 1, DATE: 2, PLAT: 3, DRIVER: 4, GOODS: 5, DEST: 6, STATUS: 7, BY: 8, CREATED: 9, UPDATED: 10, NOTES: 11, START: 12, FINISH: 13, OUT: 14 };
+const T = { ID: 0, PLAN: 1, DATE: 2, PLAT: 3, DRIVER: 4, GOODS: 5, DEST: 6, STATUS: 7, BY: 8, CREATED: 9, UPDATED: 10, NOTES: 11, START: 12, FINISH: 13, OUT: 14, DOCK: 15 };
+
+// Gudang Live: 12 dock depan (D1-D12) + 10 dock belakang (B1-B10) = nomor 1..22
+const DOCK_COUNT = 22;
+function dockName_(n) { return n <= 12 ? 'D' + n : 'B' + (n - 12); }
 
 // Aksi scan: siapa boleh, dari status apa ke status apa
 const SCAN_ACTIONS = {
@@ -106,6 +110,9 @@ function apiCall(req) {
     const payload = req.payload || {};
 
     if (action === 'config') return { ok: true, data: getConfig_() };
+
+    // Halaman Gudang Live (file HTML 'gudang'); tanpa data sensitif, data dikirim dari aplikasi utama
+    if (action === 'gudangHtml') return { ok: true, data: HtmlService.createHtmlOutputFromFile('gudang').getContent() };
 
     if (action === 'login') {
       auth_(req);
@@ -310,7 +317,8 @@ function toTicket_(r) {
     notes: cellText_(v[T.NOTES]),
     startAt: cellText_(v[T.START], 'datetime'),
     finishAt: cellText_(v[T.FINISH], 'datetime'),
-    outAt: cellText_(v[T.OUT], 'datetime')
+    outAt: cellText_(v[T.OUT], 'datetime'),
+    dock: Number(v[T.DOCK]) > 0 ? Number(v[T.DOCK]) : 0
   };
 }
 
@@ -405,13 +413,13 @@ function createTicket_(data, createdBy, tickets) {
   const now = nowStr_();
   sh.appendRow([
     id, data.planNo === '' ? '' : data.planNo, data.tanggal, data.noPlat, data.driver, data.jenisBarang, data.tujuan,
-    ST.WAIT, createdBy, now, now, data.notes || '', '', '', ''
+    ST.WAIT, createdBy, now, now, data.notes || '', '', '', '', ''
   ]);
   log_(id, data.noPlat, 'security', ST.WAIT, createdBy, 'Ticket dibuat');
   return {
     ticketId: id, planNo: data.planNo, tanggal: data.tanggal, noPlat: data.noPlat, driver: data.driver,
     jenisBarang: data.jenisBarang, tujuan: data.tujuan, status: ST.WAIT, createdBy: createdBy,
-    createdAt: now, updatedAt: now, notes: data.notes || '', startAt: '', finishAt: '', outAt: ''
+    createdAt: now, updatedAt: now, notes: data.notes || '', startAt: '', finishAt: '', outAt: '', dock: 0
   };
 }
 
@@ -497,17 +505,36 @@ function scan_(d, req) {
     throw new UserError('Ticket berstatus "' + t.status + '". ' + act.label + ' butuh status "' + act.from + '".');
   }
 
+  // Dock: dipilih checker, atau otomatis dock kosong pertama (hanya saat Start Loading)
+  let dock = 0;
+  if (d.type === 'start') {
+    const used = {};
+    rows.map(toTicket_).forEach(function (x) {
+      if (x.dock > 0 && (x.status === ST.LOADING || x.status === ST.DONE)) used[x.dock] = x.noPlat;
+    });
+    const want = d.dock === undefined || d.dock === '' || d.dock === null ? 0 : Number(d.dock);
+    if (want) {
+      if (!(want >= 1 && want <= DOCK_COUNT) || want !== Math.floor(want)) throw new UserError('Dock tidak valid.');
+      if (used[want]) throw new UserError('Dock ' + dockName_(want) + ' sedang dipakai ' + used[want] + '.');
+      dock = want;
+    } else {
+      for (let n = 1; n <= DOCK_COUNT; n++) { if (!used[n]) { dock = n; break; } }
+      if (!dock) throw new UserError('Semua dock penuh. Truck Out dulu truk yang sudah selesai bongkar.');
+    }
+  }
+
   const now = nowStr_();
+  if (dock) sh.getRange(hit.row, T.DOCK + 1).setValue(dock);
   sh.getRange(hit.row, T.STATUS + 1).setValue(act.to);
   sh.getRange(hit.row, T.UPDATED + 1).setValue(now);
   sh.getRange(hit.row, act.col + 1).setValue(now);
 
   const by = clean_(req.name, 40, '', false) || req.role;
-  log_(t.ticketId, t.noPlat, req.role, act.to, by, act.label);
+  log_(t.ticketId, t.noPlat, req.role, act.to, by, act.label + (dock ? ' - Dock ' + dockName_(dock) : ''));
 
   t.status = act.to;
   t.updatedAt = now;
-  if (d.type === 'start') t.startAt = now;
+  if (d.type === 'start') { t.startAt = now; t.dock = dock; }
   if (d.type === 'finish') t.finishAt = now;
   if (d.type === 'truckout') t.outAt = now;
   return t;

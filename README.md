@@ -20,6 +20,7 @@ Alur dikunci di server: status tidak bisa dilompati, dan tiap langkah hanya bisa
 |------|--------|
 | `Code.gs` | Backend Apps Script (validasi, lock, tulis ke Sheets) |
 | `index.html` | Tampilan aplikasi. Bisa dipakai juga sebagai demo lokal tanpa backend |
+| `gudang.html` | Tab **Gudang Live**: peta isometrik gudang (12 dock depan + 10 dock belakang) yang bergerak mengikuti status ticket |
 | `README.md` | Panduan ini |
 
 ---
@@ -43,6 +44,13 @@ Menu **Extensions → Apps Script**. Penting: buka lewat menu ini supaya script 
 3. Hapus isi bawaan, lalu paste seluruh isi `index.html`.
 4. Tekan **Ctrl+S** (simpan).
 
+### 4b. Pasang tampilan Gudang Live (`gudang.html`)
+1. Klik **+** di samping "Files" → **HTML** lagi.
+2. Namanya harus tepat **`gudang`**.
+3. Paste seluruh isi `gudang.html`, lalu **Ctrl+S**.
+
+Tanpa file ini aplikasi tetap jalan, hanya tab Gudang yang menampilkan pesan gagal dimuat.
+
 ### 5. Siapkan sheet otomatis
 1. Pilih fungsi **`setup`** pada dropdown di atas editor, lalu klik **Run**.
 2. Pertama kali akan muncul izin akses: **Review permissions** → pilih akun Google → **Advanced** → **Go to (nama project) (unsafe)** → **Allow**. Ini normal untuk script buatanmu sendiri.
@@ -65,6 +73,19 @@ Setelah ini, di Sheet akan ada menu **TRCM** (Siapkan sheet, Isi data contoh). M
 Simpan, lalu **Deploy → Manage deployments → ikon pensil → Version: New version → Deploy**. URL tetap sama. Tanpa langkah ini, perubahan tidak muncul di URL `/exec`.
 
 ---
+
+## Gudang Live
+
+Tab **Gudang** (semua role) menampilkan gudang isometrik yang digerakkan data ticket sungguhan:
+
+| Status ticket | Di peta |
+|---|---|
+| Waiting Bongkar | Truk antre di gerbang (maks. 5 slot terlihat, sisanya masuk antrean tak terlihat) |
+| Sedang Bongkar | Truk merapat ke dock, forklift bekerja, progres dihitung dari jam Start (acuan 45 menit) |
+| Selesai Bongkar | Truk tetap di dock, tanda selesai |
+| Truck Keluar | Truk jalan keluar gerbang lalu hilang dari peta |
+
+Dock dipilih Checker saat **Start Loading** (pilihan "Otomatis" mengambil dock kosong pertama) dan disimpan di kolom `Dock` sheet `Tickets`. Dock 1-12 = D1-D12 (depan), 13-22 = B1-B10 (belakang). Dock baru kosong setelah Truck Out. Data diperbarui otomatis tiap polling; sheet lama tanpa kolom `Dock` tetap bekerja (kolom ditambah otomatis saat scan pertama).
 
 ## Cara pakai di lapangan
 
