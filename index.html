@@ -411,11 +411,86 @@ dialog::backdrop{background:rgba(6,13,23,.62);backdrop-filter:blur(3px)}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-delay:0ms!important;transition-duration:.01ms!important}}
 
+/* ---------- penyederhanaan: lebih tenang, sedikit efek ---------- */
+:root{--maxw:1240px}
+:root,:root[data-theme]{--sh1:0 1px 2px rgba(10,24,48,.05);--sh2:0 1px 2px rgba(10,24,48,.05)}
+body{background:var(--bg)}
+.top{background:var(--head);box-shadow:none;border-bottom:1px solid rgba(255,255,255,.07)}
+.mark{background:var(--amber);box-shadow:none;border-radius:10px}
+.top-in,.wrap{max-width:var(--maxw)}
+.demo-bar{background:var(--bg2);color:var(--tx);border-bottom:1px solid var(--line)}
+.demo-bar button{color:var(--tx)}
+.step-num{display:none}
+.panel,.stat,.login{box-shadow:0 0 0 1px var(--hair)}
+.stat::before{display:none}
+.stat b{color:var(--tx)}
+.btn,.btn:active{box-shadow:none}
+.btn-blue{background:var(--blue)}.btn-green{background:var(--green)}.btn-orange{background:var(--orange)}.btn-teal{background:var(--teal)}.btn-purple{background:var(--purple)}
+.btn-danger-ghost{background:transparent;box-shadow:none;color:var(--red-x);padding:0 12px}
+.btn-danger-ghost:hover{background:var(--red-t);filter:none;box-shadow:none}
+.plate{background:var(--plate-bg);box-shadow:0 0 0 1.5px var(--plate-bd) inset;border-radius:7px}
+.plate.xl{box-shadow:0 0 0 3px var(--plate-bd) inset;border-radius:10px}
+
+/* rail 5 langkah: satu bidang datar, tanda panah tipis, langkah milik peran ditandai garis bawah */
+.rail ol{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));filter:none;background:var(--card);border-radius:14px;box-shadow:0 0 0 1px var(--hair);overflow:hidden}
+.rail ol .node,.rail ol .node:first-child,.rail ol .node:last-child{clip-path:none!important;margin:0!important;border-radius:0!important;padding:12px 8px 11px!important;background:transparent}
+.rail ol .node:not(:last-child)::after{content:"";position:absolute;right:-5px;top:50%;width:10px;height:10px;background:var(--card);border-top:1.5px solid var(--line2);border-right:1.5px solid var(--line2);transform:translateY(-50%) rotate(45deg);z-index:2}
+.node .num{display:none}
+.node .cnt,.node.mine .cnt{color:var(--tx)}
+.node.mine{background:transparent;box-shadow:inset 0 -3px 0 var(--amber)}
+.node.mine .nm{color:var(--tx);font-weight:700}
+.node.mine .who{color:var(--muted)}
+.live-mode .rail ol .node{padding:5px 8px!important}
+@media(max-width:599px){
+  .rail ol .node,.rail ol .node:first-child,.rail ol .node:last-child{padding:9px 2px 8px!important}
+  .node .cnt{font-size:26px}
+  .node .who{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+}
+
+/* daftar plan: satu baris untuk tiap truk */
+.row.plan{grid-template-columns:auto 1fr auto;grid-template-areas:"time plate act" "info info status";gap:2px 12px;padding:12px 8px}
+.row.plan .c-time{grid-area:time;font-size:22px}
+.row.plan .c-plate{grid-area:plate;justify-self:start}
+.row.plan .c-info{grid-area:info;display:flex;gap:6px;min-width:0;white-space:nowrap}
+.row.plan .c-info strong{display:inline;flex:none;max-width:55%;overflow:hidden;text-overflow:ellipsis}
+.row.plan .c-info span{overflow:hidden;text-overflow:ellipsis}
+.row.plan .c-info span::before{content:"·";margin-right:6px}
+.row.plan .c-status{grid-area:status;justify-self:end}
+.row.plan .c-act{grid-area:act;justify-self:end}
+.row.plan>*{min-width:0}
+.row.plan .c-info{overflow:hidden;white-space:normal;align-items:baseline}
+.row.plan .c-info strong{white-space:nowrap}
+.row.plan .c-info span{overflow:visible;text-overflow:clip}
+.row.plan .plate{font-size:20px;padding:0 8px}
+.row.plan .c-status .badge{font-size:12.5px;padding:2px 9px 2px 7px}
+.row.plan .c-status .mono{display:none}
+@media(max-width:519px){
+  .datebar{flex-wrap:wrap}
+  .datebar .datepick{flex:1 1 100%;order:-1}
+  .datebar>.ibtn,.datebar>.btn{flex:1}
+}
+@media(min-width:700px){
+  .row.plan{grid-template-columns:72px 170px minmax(0,1fr) auto auto;grid-template-areas:"time plate info status act";gap:12px 16px}
+}
+
+/* tanggal: tampil jelas, tidak tergantung locale browser */
+.datepick{position:relative;display:flex;align-items:center;justify-content:space-between;gap:8px;cursor:pointer}
+.datepick .ic{width:20px;height:20px;color:var(--muted);flex:none}
+.datepick input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;border:0;padding:0}
+.datepick input::-webkit-calendar-picker-indicator{position:absolute;inset:0;width:100%;height:100%;cursor:pointer}
+.datepick:focus-within{outline:3px solid var(--focus);outline-offset:2px}
+.dhint{display:block;margin-top:4px;font-size:13px;color:var(--muted)}
+
+/* gerbang login: truk melaju di atas jalur, tidak menutup langkah */
+.lane-truck{top:-30px;width:28px;height:28px;background:none;box-shadow:none;border-radius:0}
+.lane-truck .ic{width:24px;height:24px}
+@keyframes drive{to{left:calc(100% - 28px)}}
+
 /* ---------- tab Gudang: satu layar penuh tanpa gulir ---------- */
 body.live-mode{display:flex;flex-direction:column;height:100dvh;min-height:600px;padding-bottom:calc(86px + env(safe-area-inset-bottom))}
 .live-mode .top{flex:none}
-.live-mode .top-in{max-width:none;width:100%}
-.live-mode .wrap{flex:1;min-height:0;width:100%;max-width:none;display:flex;flex-direction:column;padding:0 8px}
+.live-mode .top-in{width:100%}
+.live-mode .wrap{flex:1;min-height:0;width:100%;display:flex;flex-direction:column;padding:0 8px}
 .live-mode main{flex:1;min-height:0;display:flex;flex-direction:column;padding-top:8px}
 .live-mode .livewrap{flex:1;min-height:0}
 @media(max-width:899px){
@@ -536,7 +611,7 @@ html.live-full .livewrap{position:fixed;top:env(safe-area-inset-top);right:env(s
   <form id="formPlan" class="dlg-b" novalidate>
     <div class="err" id="planErr" role="alert" hidden></div>
     <div class="two">
-      <label class="field"><span>Tanggal</span><input class="inp" type="date" id="pf-date" required></label>
+      <label class="field"><span>Tanggal</span><input class="inp" type="date" id="pf-date" required><small class="dhint" id="pfDateTxt"></small></label>
       <label class="field"><span>Waktu</span><input class="inp" type="time" id="pf-time" required></label>
     </div>
     <label class="field"><span>No plat</span><input class="inp mono" id="pf-plat" required autocomplete="off" autocapitalize="characters" placeholder="B 1234 ABC" maxlength="14"></label>
@@ -644,6 +719,12 @@ function fmtDur(ms) {
 }
 const clock = ts => (ts ? String(ts).slice(11, 16) : '-');
 function shiftDate(d, n) { const t = new Date(d + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); }
+function fmtDateShort(d) {
+  try { return new Date(d + 'T00:00:00Z').toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }); }
+  catch (e) { return d; }
+}
+function setPlanDate(d) { $('#planDate').value = d; $('#planDateTxt').textContent = fmtDateShort(d); }
+function dateHint() { const i = $('#pf-date'), h = $('#pfDateTxt'); if (i && h) h.textContent = i.value ? fmtDateLong(i.value) : ''; }
 function fmtDateLong(d) {
   try { return new Date(d + 'T00:00:00Z').toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }); }
   catch (e) { return d; }
@@ -661,6 +742,7 @@ const S = {
    ===================================================================== */
 function detectMode() {
   if (typeof google !== 'undefined' && google.script && google.script.run) return 'gas';
+  if (/[?&]demo\b/.test(location.search)) return 'demo';   // ?demo=1 : coba tanpa menyentuh data asli
   if (API_URL) return 'http';
   return 'demo';
 }
@@ -1113,7 +1195,7 @@ VIEWS.plan = {
   html: () => `
     <div class="datebar">
       <button class="ibtn" data-act="date-prev" aria-label="Hari sebelumnya">${icon('left')}</button>
-      <input class="inp" type="date" id="planDate" aria-label="Tanggal plan">
+      <label class="inp datepick"><span id="planDateTxt"></span>${icon('calendar')}<input type="date" id="planDate" aria-label="Tanggal plan"></label>
       <button class="ibtn" data-act="date-next" aria-label="Hari berikutnya">${icon('right')}</button>
       <button class="btn btn-ghost btn-sm" data-act="date-today">Hari ini</button>
     </div>
@@ -1122,9 +1204,9 @@ VIEWS.plan = {
       <div class="list-h"><h2 id="pl-t">Admin plan</h2><button class="btn btn-blue btn-sm" data-act="open-plan">${icon('plus')}Tambah plan</button></div>
       <div id="planRows"></div>
     </section>`,
-  mount() { $('#planDate').value = S.date || S.data.today; },
+  mount() { setPlanDate(S.date || S.data.today); },
   refresh() {
-    const d = S.date || S.data.today; $('#planDate').value = d;
+    const d = S.date || S.data.today; setPlanDate(d);
     const L = S.data.plans.filter(p => p.tanggal === d).sort((a, b) => a.waktu.localeCompare(b.waktu));
     const live = L.filter(p => p.statusPlan !== 'Cancelled');
     const ticketed = live.filter(p => p.statusPlan === 'Ticketed').length;
@@ -1138,8 +1220,8 @@ VIEWS.plan = {
         : t ? `${badge(t.status)}<span class="mono muted" style="font-size:12px">${esc(t.ticketId.slice(-4))}</span>`
         : p.ticketId ? badge('Ticketed') : `<span class="badge b-blue">${icon('calendar')}Belum ticket</span>`;
       const act = p.statusPlan === 'Planned' ? `<button class="btn btn-danger-ghost btn-sm" data-act="cancel-plan" data-no="${p.no}">Batalkan</button>` : '';
-      return `<article class="row ${p.statusPlan === 'Cancelled' ? 'cancelled' : ''}">
-        <div class="c-time">${esc(p.waktu)}</div><div>${plate(p.noPlat)}</div>
+      return `<article class="row plan ${p.statusPlan === 'Cancelled' ? 'cancelled' : ''}">
+        <div class="c-time">${esc(p.waktu)}</div><div class="c-plate">${plate(p.noPlat)}</div>
         <div class="c-info"><strong>${esc(p.driver)}</strong><span>${esc(p.jenisBarang)} → ${esc(p.tujuan)}</span></div>
         <div class="c-status">${st}</div><div class="c-act">${act}</div></article>`;
     }).join('') : `<div class="empty">${icon('calendar')}Belum ada plan untuk ${esc(fmtDateLong(d))}.</div>`;
@@ -1396,7 +1478,7 @@ document.addEventListener('click', async e => {
     case 'close-cam': closeCam(); break;
     case 'print': window.print(); break;
     case 'open-plan': {
-      $('#planErr').hidden = true; $('#pf-date').value = S.date || S.data.today; $('#pf-time').value = '';
+      $('#planErr').hidden = true; $('#pf-date').value = S.date || S.data.today; dateHint(); $('#pf-time').value = '';
       ['plat', 'driver', 'goods', 'dest'].forEach(k => $('#pf-' + k).value = '');
       $('#dlgPlan').showModal(); break;
     }
@@ -1438,6 +1520,7 @@ document.addEventListener('submit', async e => {
 
 document.addEventListener('change', e => {
   if (e.target.name === 'role') syncPin();
+  if (e.target.id === 'pf-date') dateHint();
   if (e.target.id === 'planDate' && e.target.value) { S.date = e.target.value; refresh(); }
 });
 document.addEventListener('blur', e => {

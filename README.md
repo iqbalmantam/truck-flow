@@ -134,6 +134,8 @@ Mode ini memakai `doPost` di `Code.gs` (sudah tersedia). Web App harus di-deploy
 
 ## Demo lokal (tanpa Google)
 
+Saat `API_URL` sudah terisi, tambahkan `?demo=1` di akhir alamat (misalnya `index.html?demo=1`) untuk mencoba aplikasi dengan data contoh tanpa menyentuh Google Sheets asli.
+
 `API_URL` di repo ini sudah terisi dan tersambung ke data asli. Untuk demo, kosongkan dulu (`const API_URL = '';`), lalu buka `index.html` di browser. Aplikasi masuk **mode demo**: data tersimpan di browser (localStorage) dan tidak hilang saat refresh, ada tombol "Reset data demo".
 
 ---
