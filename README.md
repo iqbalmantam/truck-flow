@@ -157,6 +157,7 @@ Saat `API_URL` sudah terisi, tambahkan `?demo=1` di akhir alamat (misalnya `inde
 **Performa**
 - Server hanya membaca 800 baris terakhir per sheet dan hanya mengirim data N hari terakhir plus ticket yang masih aktif.
 - Tailwind CDN dan Font Awesome diganti CSS sendiri dan ikon SVG inline (lebih ringan dan tidak bergantung CDN untuk tampilan).
+- Barcode Code 128 di gate pass dibuat langsung di aplikasi (tanpa library luar), jadi tetap tampil walau CDN diblokir. Hanya kamera scan yang masih memuat library html5-qrcode dari CDN.
 - Library kamera dan barcode dimuat saat dibutuhkan.
 - Polling 15 detik berhenti saat tab tidak terlihat.
 

@@ -340,20 +340,20 @@ dialog::backdrop{background:rgba(6,13,23,.62);backdrop-filter:blur(3px)}
 .cam-note{font-size:14px;color:var(--muted);margin-top:10px}
 
 /* gate pass */
-.pass{--perf:62%;background:var(--card);color:var(--tx);border-radius:18px;padding:0 16px 16px;position:relative;margin-bottom:14px;overflow:hidden;box-shadow:0 0 0 2px var(--tx2) inset,var(--sh2)}
-.pass-band{height:12px;margin:0 -16px 12px;background:repeating-linear-gradient(115deg,var(--amber) 0 14px,#0c1a2e 14px 28px)}
+.pass{--perf:62%;background:var(--card);color:var(--tx);border-radius:18px;padding:0 16px 16px;position:relative;margin-bottom:14px;overflow:hidden;box-shadow:0 0 0 1px var(--hair)}
+.pass-band{height:5px;margin:0 -16px 14px;background:var(--amber)}
 .pass-top{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:10px}
-.pass-top b{font-family:var(--fd);font-size:20px;letter-spacing:.08em;white-space:nowrap}
+.pass-top b{font-family:var(--fd);font-size:22px;letter-spacing:.01em;white-space:nowrap}
 .pass-top small{font-size:12px;color:var(--muted);white-space:nowrap}
 .pass-plate{text-align:center;margin:6px 0 14px}
 .pass dl{margin:0 0 12px;display:grid;grid-template-columns:1fr 1fr;gap:8px 12px}
 .pass dt{font-size:12px;color:var(--muted);line-height:1.2}
 .pass dd{margin:0;font-weight:600;line-height:1.25;word-break:break-word}
-.pass .perf{border-top:3px dashed var(--tx2);margin:6px -16px 14px;position:relative}
-.pass .perf::before,.pass .perf::after{content:"";position:absolute;top:-13px;width:24px;height:24px;border-radius:50%;background:var(--card);box-shadow:0 0 0 2px var(--tx2) inset}
+.pass .perf{border-top:2px dashed var(--line2);margin:6px -16px 14px;position:relative}
+.pass .perf::before,.pass .perf::after{content:"";position:absolute;top:-13px;width:24px;height:24px;border-radius:50%;background:var(--bg);box-shadow:0 0 0 1px var(--hair) inset}
 .pass .perf::before{left:-12px}.pass .perf::after{right:-12px}
 .pass .bc{text-align:center;background:#fff;border-radius:12px;padding:10px 8px}
-.pass .bc svg{max-width:100%;height:78px;display:block;margin:0 auto}
+.pass .bc svg{width:100%;height:84px;display:block}
 .pass-id{font-family:var(--fm);text-align:center;font-size:17px;margin-top:10px;letter-spacing:.05em}
 .pass-note{text-align:center;font-size:12px;color:var(--muted);margin-top:6px}
 .tl{list-style:none;margin:0 0 14px;padding:0}
@@ -485,6 +485,41 @@ body{background:var(--bg)}
 .lane-truck{top:-30px;width:28px;height:28px;background:none;box-shadow:none;border-radius:0}
 .lane-truck .ic{width:24px;height:24px}
 @keyframes drive{to{left:calc(100% - 28px)}}
+
+.tk.fresh{animation:fresh 1.6s cubic-bezier(.2,.7,.2,1)}
+@keyframes fresh{0%{opacity:0;transform:translateY(-8px);box-shadow:0 0 0 3px var(--amber)}30%{opacity:1;transform:none}100%{box-shadow:0 0 0 0 rgba(255,184,0,0)}}
+@media(prefers-reduced-motion:reduce){.tk.fresh{animation:none}}
+/* ---------- keadaan kosong dan memuat ---------- */
+.empty{display:grid;justify-items:center;gap:6px;line-height:1.4}
+.empty b{color:var(--tx);font-size:16px}
+.empty span{max-width:36ch}
+.empty .btn{margin-top:8px}
+.col .none{display:grid;gap:2px}
+.col .none b{color:var(--tx);font-weight:600}
+#view[data-loading]{position:relative;min-height:340px}
+#view[data-loading]>:not(#loadMsg){visibility:hidden}
+#view[data-loading="on"]::before{content:"";position:absolute;left:0;right:0;top:0;height:300px;border-radius:16px;
+  background:linear-gradient(var(--card),var(--card)) 0 0/100% 84px no-repeat,linear-gradient(var(--card),var(--card)) 0 100px/100% 84px no-repeat,linear-gradient(var(--card),var(--card)) 0 200px/100% 84px no-repeat;
+  box-shadow:none;animation:pulse 1.4s ease-in-out infinite}
+#view[data-loading="error"] #loadMsg{position:absolute;left:0;right:0;top:20px;background:var(--card);border-radius:16px;box-shadow:0 0 0 1px var(--hair)}
+@keyframes pulse{50%{opacity:.45}}
+@media(prefers-reduced-motion:reduce){#view[data-loading="on"]::before{animation:none}}
+
+/* ---------- login: jam sebagai tipografi, tanpa panel dan garis hazard ---------- */
+.c-label{display:none}
+.console{display:block;background:none;box-shadow:none;color:var(--tx);padding:0;min-width:0;border-radius:0;overflow:visible}
+.console::after{display:none}
+.clock{font-size:clamp(64px,19vw,108px);color:var(--tx);margin:0 0 4px}
+.c-meta{color:var(--muted);padding-bottom:0;font-size:16px}
+.c-shift{color:var(--tx)}
+.c-shift::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--amber);margin-right:8px}
+@keyframes lit{to{background:var(--btn);border-color:var(--btn);color:var(--btn-tx);transform:none}}
+@media(max-width:899px){
+  .login-wrap{gap:14px;padding-top:10px}
+  .clock{font-size:60px;margin:0}
+  .c-meta{font-size:14px;gap:0 14px}
+}
+@media(max-width:599px){.lane{display:none}}
 
 /* ---------- tab Gudang: satu layar penuh tanpa gulir ---------- */
 body.live-mode{display:flex;flex-direction:column;height:100dvh;min-height:600px;padding-bottom:calc(86px + env(safe-area-inset-bottom))}
@@ -734,7 +769,7 @@ function fmtDateLong(d) {
 const S = {
   mode: 'demo', role: null, name: '', pin: '', tab: '', scanType: 'start', date: '', filter: '',
   cfg: { pinRequired: {} }, data: { plans: [], tickets: [], today: '', serverNow: '' },
-  online: true, synced: '', busy: false, loading: false, timer: null, lastScan: { code: '', at: 0 }
+  online: true, synced: '', loaded: false, loadErr: '', busy: false, loading: false, timer: null, lastScan: { code: '', at: 0 }
 };
 
 /* =====================================================================
@@ -970,13 +1005,13 @@ async function loadData(manual) {
   S.loading = true; $('#bar').classList.add('on');
   try {
     const d = await api('dashboard');
-    S.data = d;
+    S.data = d; S.loaded = true; S.loadErr = '';
     skew = parseTs(d.serverNow) - Date.now();
     S.synced = clock(d.serverNow);
     if (!S.date) S.date = d.today;
     setOnline(true); refresh();
     if (manual) toast('Data diperbarui');
-  } catch (e) { if (manual) toast(e.message, true); }
+  } catch (e) { if (manual) toast(e.message, true); if (!S.loaded) { S.loadErr = e.message; refresh(); } }
   finally { S.loading = false; $('#bar').classList.remove('on'); }
 }
 
@@ -1034,18 +1069,28 @@ function setTab(id) {
 function refresh() {
   if (!S.role) return;
   updateRail();
+  const view = $('#view');
+  if (S.tab !== 'live' && !S.loaded) {           // data pertama belum datang: jangan tampilkan "kosong" palsu
+    view.dataset.loading = S.loadErr ? 'error' : 'on';
+    let m = $('#loadMsg'); if (!m) { m = document.createElement('div'); m.id = 'loadMsg'; view.appendChild(m); }
+    m.innerHTML = S.loadErr
+      ? `<div class="empty"><b>Data belum bisa dimuat</b><span>${esc(S.loadErr)}</span><button class="btn btn-ghost btn-sm" data-act="refresh">Coba lagi</button></div>` : '';
+    return;
+  }
+  if (view.dataset.loading) { delete view.dataset.loading; const m = $('#loadMsg'); if (m) m.remove(); }
   const v = VIEWS[S.tab]; v && v.refresh && v.refresh();
 }
 
 /* =====================================================================
    KOMPONEN
    ===================================================================== */
+const Seen = new Map(); let seenReady = false, freshIds = new Set();
 function ticketCard(t) {
   const m = STATUS[t.status] || STATUS.Planned;
   let time;
   if (t.status === ST.OUT) time = `${icon('clock')}Total di gudang ${fmtDur(parseTs(t.outAt) - parseTs(t.createdAt))}`;
   else time = `${icon('clock')}${fmtDur(nowMs() - parseTs(t.updatedAt))} di status ini`;
-  return `<button class="tk c-${m.k}" data-act="open-ticket" data-id="${esc(t.ticketId)}">
+  return `<button class="tk c-${m.k}${freshIds.has(t.ticketId) ? ' fresh' : ''}" data-act="open-ticket" data-id="${esc(t.ticketId)}">
     <div class="tk-top">${plate(t.noPlat)}<span class="tk-id">${t.dock ? 'Dock ' + dockName(t.dock) + ' · ' : ''}${esc(t.ticketId.slice(-13))}</span></div>
     <div class="tk-in"><strong>${esc(t.driver)}</strong> <span>${esc(t.jenisBarang)} → ${esc(t.tujuan)}</span></div>
     <div class="tk-time">${time}</div></button>`;
@@ -1084,7 +1129,7 @@ function queueHTML(status, title, type) {
   const items = L.length ? L.map(t => `<div class="q-item">
       <div class="q-i">${plate(t.noPlat)}<small>${esc(t.ticketId)} · ${esc(t.driver)} · ${fmtDur(nowMs() - parseTs(t.updatedAt))}</small></div>
       <button class="btn btn-ghost btn-sm" data-act="pick-code" data-code="${esc(t.ticketId)}">Pilih</button></div>`).join('')
-    : `<div class="empty">${icon('check')}Tidak ada truk menunggu.</div>`;
+    : `<div class="empty">${icon('check')}<b>${status === ST.WAIT ? 'Belum ada truk menunggu bongkar' : status === ST.LOADING ? 'Belum ada truk yang sedang bongkar' : 'Belum ada truk selesai bongkar'}</b><span>${status === ST.WAIT ? 'Truk muncul di sini setelah Security membuat ticket.' : status === ST.LOADING ? 'Truk muncul di sini setelah Start Loading.' : 'Truk muncul di sini setelah Finish Loading.'}</span></div>`;
   return `<div class="q-h"><h3>${title}</h3><span>${L.length} truk</span></div>${items}`;
 }
 
@@ -1121,6 +1166,29 @@ async function doScan(type, raw, fromCam) {
   }
 }
 
+/* ---------- barcode Code 128 (dibuat sendiri, tanpa library luar) ---------- */
+const C128 = ['11011001100','11001101100','11001100110','10010011000','10010001100','10001001100','10011001000','10011000100','10001100100','11001001000','11001000100','11000100100','10110011100','10011011100','10011001110','10111001100','10011101100','10011100110','11001110010','11001011100','11001001110','11011100100','11001110100','11101101110','11101001100','11100101100','11100100110','11101100100','11100110100','11100110010','11011011000','11011000110','11000110110','10100011000','10001011000','10001000110','10110001000','10001101000','10001100010','11010001000','11000101000','11000100010','10110111000','10110001110','10001101110','10111011000','10111000110','10001110110','11101110110','11010001110','11000101110','11011101000','11011100010','11011101110','11101011000','11101000110','11100010110','11101101000','11101100010','11100011010','11101111010','11001000010','11110001010','10100110000','10100001100','10010110000','10010000110','10000101100','10000100110','10110010000','10110000100','10011010000','10011000010','10000110100','10000110010','11000010010','11001010000','11110111010','11000010100','10001111010','10100111100','10010111100','10010011110','10111100100','10011110100','10011110010','11110100100','11110010100','11110010010','11011011110','11011110110','11110110110','10101111000','10100011110','10001011110','10111101000','10111100010','11110101000','11110100010','10111011110','10111101110','11101011110','11110101110','11010000100','11010010000','11010011100'];
+function code128Bits(text) {
+  const vals = [104]; let sum = 104;
+  for (let i = 0; i < text.length; i++) {
+    const v = text.charCodeAt(i) - 32;
+    if (v < 0 || v > 94) throw new Error('Karakter tidak didukung Code 128');
+    vals.push(v); sum += v * (i + 1);
+  }
+  vals.push(sum % 103);
+  return vals.map(v => C128[v]).join('') + '1100011101011';
+}
+function code128Svg(text) {
+  const bits = code128Bits(text), Q = 10, W = bits.length + Q * 2;
+  let x = Q, bars = '';
+  for (let i = 0; i < bits.length;) {
+    let j = i; while (j < bits.length && bits[j] === bits[i]) j++;
+    if (bits[i] === '1') bars += `M${x} 0h${j - i}v60h-${j - i}z`;
+    x += j - i; i = j;
+  }
+  return `<svg id="passBarcode" role="img" aria-label="Barcode ${esc(text)}" viewBox="0 0 ${W} 60" preserveAspectRatio="none" shape-rendering="crispEdges"><path d="${bars}" fill="#000"/></svg>`;
+}
+
 /* ---------- gate pass ---------- */
 function openTicket(t, fresh) {
   const steps = [
@@ -1134,12 +1202,12 @@ function openTicket(t, fresh) {
   $('#ticketBody').innerHTML = `
     <div class="pass" id="gatepass">
       <div class="pass-band"></div>
-      <div class="pass-top"><b>TRCM GATE PASS</b><small>${esc(String(t.createdAt).slice(0, 16))}</small></div>
+      <div class="pass-top"><b>Gate pass TRCM</b><small>${esc(String(t.createdAt).slice(0, 16))}</small></div>
       <div class="pass-plate">${plate(t.noPlat, 'xl')}</div>
       <dl><div><dt>Driver</dt><dd>${esc(t.driver)}</dd></div><div><dt>Jenis barang</dt><dd>${esc(t.jenisBarang)}</dd></div>
       <div><dt>Tujuan</dt><dd>${esc(t.tujuan)}</dd></div>${t.dock ? `<div><dt>Dock</dt><dd>${dockName(t.dock)}</dd></div>` : ''}<div><dt>Sumber</dt><dd>${t.planNo !== '' && t.planNo != null ? 'Plan No ' + esc(t.planNo) : 'Manual'}</dd></div></dl>
       <div class="perf"></div>
-      <div class="bc"><svg id="passBarcode" role="img" aria-label="Barcode ${esc(t.ticketId)}"></svg></div>
+      <div class="bc">${(() => { try { return code128Svg(t.ticketId); } catch (e) { return '<p class="muted">Barcode tidak bisa dibuat. Gunakan kode di bawah.</p>'; } })()}</div>
       <div class="pass-id">${esc(t.ticketId)}</div>
       <div class="pass-note">Tunjukkan barcode ini ke Checker dan Security</div>
     </div>
@@ -1150,15 +1218,10 @@ function openTicket(t, fresh) {
       <div style="display:flex;gap:10px"><button class="btn btn-ghost" style="flex:1" data-act="close">Tutup</button><button class="btn" style="flex:1" data-act="print">${icon('print')}Cetak</button></div>
     </div>`;
   $('#dlgTicket').showModal();
-  loadLib('jsbarcode').then(() => {
-    try { JsBarcode('#passBarcode', t.ticketId, { format: 'CODE128', width: 2.2, height: 70, displayValue: false, margin: 0, lineColor: '#000' }); }
-    catch (e) { /* tampilkan ID saja */ }
-  }).catch(() => { $('#passBarcode').outerHTML = '<p class="muted" style="text-align:center">Barcode gagal dimuat (cek internet). Gunakan kode di bawah.</p>'; });
 }
 
 /* ---------- library lazy ---------- */
 const LIBS = {
-  jsbarcode: 'https://cdn.jsdelivr.net/npm/jsbarcode@3.11.5/dist/JsBarcode.all.min.js',
   qr: 'https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js'
 };
 const libP = {};
@@ -1234,7 +1297,7 @@ VIEWS.plan = {
         <div class="c-time">${esc(p.waktu)}</div><div class="c-plate">${plate(p.noPlat)}</div>
         <div class="c-info"><strong>${esc(p.driver)}</strong><span>${esc(p.jenisBarang)} → ${esc(p.tujuan)}</span></div>
         <div class="c-status">${st}</div><div class="c-act">${act}</div></article>`;
-    }).join('') : `<div class="empty">${icon('calendar')}Belum ada plan untuk ${esc(fmtDateLong(d))}.</div>`;
+    }).join('') : `<div class="empty">${icon('calendar')}<b>Belum ada plan untuk ${esc(fmtDateLong(d))}</b><span>Tambahkan truk yang dijadwalkan datang pada hari itu.</span><button class="btn btn-blue btn-sm" data-act="open-plan">${icon('plus')}Tambah plan</button></div>`;
     const uniq = k => [...new Set(S.data.plans.map(p => p[k]).filter(Boolean))].map(v => `<option value="${esc(v)}">`).join('');
     $('#dlGoods').innerHTML = uniq('jenisBarang'); $('#dlDest').innerHTML = uniq('tujuan');
   }
@@ -1280,7 +1343,7 @@ VIEWS.ticket = {
     $('#pendingPlans').innerHTML = L.length ? L.map(p => `<div class="q-item">
         <div class="q-i">${plate(p.noPlat)}<small>${p.tanggal !== S.data.today ? esc(p.tanggal) + ' · ' : ''}${esc(p.waktu)} · ${esc(p.driver)} · ${esc(p.jenisBarang)} → ${esc(p.tujuan)}</small></div>
         <button class="btn btn-green btn-sm" data-act="mk-ticket" data-no="${p.no}">${icon('ticket')}Buat</button></div>`).join('')
-      : `<div class="empty">${icon('check')}${S.filter ? 'Tidak ada plan yang cocok.' : 'Semua plan sudah punya ticket.'}</div>`;
+      : `<div class="empty">${icon('check')}${S.filter ? '<b>Tidak ada plan yang cocok</b><span>Periksa ejaan no plat atau nama driver.</span>' : '<b>Semua plan sudah punya ticket</b><span>Truk datang tanpa plan? Buat ticket manual di bawah.</span>'}</div>`;
     const uniq = k => [...new Set(S.data.plans.map(p => p[k]).filter(Boolean))].map(v => `<option value="${esc(v)}">`).join('');
     $('#dlGoods').innerHTML = uniq('jenisBarang'); $('#dlDest').innerHTML = uniq('tujuan');
     VIEWS.ticket.hint();
@@ -1354,6 +1417,7 @@ VIEWS.monitor = {
   html: () => `<div class="kpis" id="kpis"></div><div class="board" id="board"></div>`,
   refresh() {
     const T = S.data.tickets, today = S.data.today;
+    freshIds = new Set(seenReady ? T.filter(t => Seen.get(t.ticketId) !== t.status).map(t => t.ticketId) : []);
     const avg = fn => { const v = T.map(fn).filter(x => isFinite(x) && x >= 0); return v.length ? fmtDur(v.reduce((a, b) => a + b, 0) / v.length) : '-'; };
     const todayT = T.filter(t => String(t.createdAt).slice(0, 10) === today);
     $('#kpis').innerHTML =
@@ -1366,8 +1430,9 @@ VIEWS.monitor = {
       if (st === ST.OUT) L = L.filter(t => String(t.outAt).slice(0, 10) === today).sort((a, b) => b.outAt.localeCompare(a.outAt));
       else L.sort((a, b) => parseTs(a.updatedAt) - parseTs(b.updatedAt));
       return `<section class="col c-${c}" aria-label="${label}"><h2>${icon(STATUS[st].i)}${label}<span class="n">${L.length}</span></h2>
-        ${L.length ? L.map(ticketCard).join('') : `<div class="none">${st === ST.OUT ? 'Belum ada truk keluar hari ini' : 'Kosong'}</div>`}</section>`;
+        ${L.length ? L.map(ticketCard).join('') : `<div class="none"><b>${{ [ST.WAIT]: 'Belum ada truk menunggu', [ST.LOADING]: 'Belum ada truk sedang bongkar', [ST.DONE]: 'Belum ada truk selesai bongkar', [ST.OUT]: 'Belum ada truk keluar hari ini' }[st]}</b></div>`}</section>`;
     }).join('');
+    T.forEach(t => Seen.set(t.ticketId, t.status)); seenReady = true;
   }
 };
 
@@ -1457,7 +1522,7 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 
 function logout() {
   try { sessionStorage.removeItem('trcm.sess'); } catch (e) { /* abaikan */ }
-  S.pin = ''; S.data = { plans: [], tickets: [], today: '', serverNow: '' }; showLogin();
+  S.pin = ''; S.loaded = false; S.loadErr = ''; S.data = { plans: [], tickets: [], today: '', serverNow: '' }; showLogin();
 }
 
 function applyTheme(t, save) {
