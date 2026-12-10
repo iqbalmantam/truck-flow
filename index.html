@@ -216,7 +216,7 @@ h1,h2,h3,p{margin:0}
 /* ---------- panels ---------- */
 main{padding-top:16px}
 .livewrap{border-radius:18px;overflow:hidden;box-shadow:0 0 0 1px var(--hair),var(--sh1);background:var(--card);position:relative}
-.livewrap iframe{display:block;width:100%;border:0;height:640px;background:var(--card)}
+.livewrap iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:var(--card)}
 .livewrap .lv-msg{position:absolute;inset:0;display:grid;place-items:center;color:var(--muted);font-size:14px;padding:24px;text-align:center}
 .dock-sel{margin-top:12px}
 .dock-sel label{display:block;font-size:13px;font-weight:600;margin-bottom:6px;color:var(--muted)}
@@ -410,6 +410,49 @@ dialog::backdrop{background:rgba(6,13,23,.62);backdrop-filter:blur(3px)}
   .demo-bar{font-size:12px}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-delay:0ms!important;transition-duration:.01ms!important}}
+
+/* ---------- tab Gudang: satu layar penuh tanpa gulir ---------- */
+body.live-mode{display:flex;flex-direction:column;height:100dvh;min-height:600px;padding-bottom:calc(86px + env(safe-area-inset-bottom))}
+.live-mode .top{flex:none}
+.live-mode .top-in{max-width:none;width:100%}
+.live-mode .wrap{flex:1;min-height:0;width:100%;max-width:none;display:flex;flex-direction:column;padding:0 8px}
+.live-mode main{flex:1;min-height:0;display:flex;flex-direction:column;padding-top:8px}
+.live-mode .livewrap{flex:1;min-height:0}
+@media(max-width:899px){
+  .live-mode .rail{display:none}
+  .live-mode .demo-bar{font-size:12px;padding:2px 8px;line-height:1.3}
+  .live-mode .demo-bar button{min-height:32px}
+}
+@media(min-width:900px){
+  body.live-mode{padding-bottom:12px}
+  .live-mode .wrap{padding:0 16px}
+  .live-mode .demo-bar{padding-block:0}
+  .live-mode .rail{margin-top:10px}
+  .live-mode .node{display:flex;align-items:center;justify-content:center;gap:8px;padding-top:5px;padding-bottom:5px;--notch:14px}
+  .live-mode .node .num,.live-mode .node .who{display:none}
+  .live-mode .node .cnt{font-size:26px}
+  .live-mode .node .nm{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+  .live-mode .tabs{margin-top:10px}
+  .live-mode .tab{min-height:44px}
+}
+@media(min-width:1280px){
+  .live-mode .wrap{display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);column-gap:16px;grid-template-areas:"tabs rail" "main main"}
+  .live-mode .tabs{grid-area:tabs;align-self:center}
+  .live-mode .rail{grid-area:rail}
+  .live-mode main{grid-area:main;padding-top:10px}
+}
+@media(max-height:500px){                       /* HP mendatar: menu pindah ke atas, header diringkas */
+  body.live-mode{min-height:0;padding-bottom:6px}
+  .live-mode .rail,.live-mode .demo-bar,.live-mode .brand small{display:none}
+  .live-mode .top-in{padding-block:4px}
+  .live-mode .tabs{position:static;max-width:none;margin:6px 0 0;padding:0;background:none;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none}
+  .live-mode .tab{flex:1;flex-direction:row;gap:8px;min-height:44px;background:var(--card);box-shadow:0 0 0 1px var(--hair)}
+  .live-mode .tab[aria-current="page"]{background:var(--btn)}
+  .live-mode main{padding-top:6px}
+}
+/* peta layar penuh */
+html.live-full,html.live-full body{overflow:hidden}
+html.live-full .livewrap{position:fixed;top:env(safe-area-inset-top);right:env(safe-area-inset-right);bottom:env(safe-area-inset-bottom);left:env(safe-area-inset-left);height:auto;z-index:80;border-radius:0;box-shadow:0 0 0 100px var(--card)}
 
 /* print: hanya gate pass */
 @media print{
@@ -890,6 +933,7 @@ function buildTabs() {
 
 function setTab(id) {
   S.tab = id; S.filter = '';
+  document.body.classList.toggle('live-mode', id === 'live'); liveFull(false);
   document.querySelectorAll('.tab').forEach(b => { if (b.dataset.tab === id) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   const v = VIEWS[id]; $('#view').innerHTML = v.html(); v.mount && v.mount(); refresh();
   window.scrollTo({ top: 0 });
@@ -1187,22 +1231,23 @@ function livePost() {
   const th = document.documentElement.getAttribute('data-theme') || (matchMedia('(prefers-color-scheme:dark)').matches ? 'dark' : 'light');
   f.contentWindow.postMessage({ type: 'trcm:data', tickets: S.data.tickets, serverNow: S.data.serverNow, theme: th, syncAt: S.synced }, '*');
 }
-function liveSize() {
-  const f = Live.frame; if (!f) return;
-  if (innerWidth >= 900) f.style.height = Math.max(640, innerHeight - f.getBoundingClientRect().top - 24) + 'px';
+function liveFull(on) { document.documentElement.classList.toggle('live-full', on); }
+function liveClose() {                             // keluar dari layar penuh, di frame dan di aplikasi
+  liveFull(false);
+  const f = Live.frame; if (f && f.contentWindow) f.contentWindow.postMessage({ type: 'trcm:full', on: false }, '*');
 }
 window.addEventListener('message', e => {
   const f = Live.frame, d = e.data;
   if (!f || !d || e.source !== f.contentWindow) return;
   if (d.type === 'trcm:ready') { Live.ready = true; const m = $('.lv-msg'); if (m) m.remove(); livePost(); }
-  else if (d.type === 'trcm:height' && innerWidth < 900 && d.h > 200) f.style.height = d.h + 'px';
-  else if (d.type === 'trcm:open') { const t = S.data.tickets.find(x => x.ticketId === d.id); if (t) openTicket(t); }
+  else if (d.type === 'trcm:full') liveFull(!!d.on);
+  else if (d.type === 'trcm:open') { const t = S.data.tickets.find(x => x.ticketId === d.id); if (t) { liveClose(); openTicket(t); } }
 });
-addEventListener('resize', liveSize);
+addEventListener('keydown', e => { if (e.key === 'Escape' && document.documentElement.classList.contains('live-full')) liveClose(); });
 VIEWS.live = {
-  html: () => '<div class="livewrap"><div class="lv-msg">Memuat gudang…</div><iframe id="liveFrame" title="Gudang Live: peta isometrik gudang TRCM" loading="eager"></iframe></div>',
+  html: () => '<div class="livewrap"><div class="lv-msg">Memuat gudang…</div><iframe id="liveFrame" title="Gudang Live: peta isometrik gudang TRCM" loading="eager" allow="fullscreen" allowfullscreen></iframe></div>',
   async mount() {
-    Live.ready = false; const f = Live.frame = $('#liveFrame'); liveSize();
+    Live.ready = false; const f = Live.frame = $('#liveFrame');
     try {
       if (S.mode === 'gas') { f.srcdoc = await api('gudangHtml'); }
       else f.src = 'gudang.html';
@@ -1238,6 +1283,7 @@ VIEWS.monitor = {
    ===================================================================== */
 function showLogin(msg) {
   stopPoll(); S.role = null;
+  document.body.classList.remove('live-mode'); liveFull(false);
   ['#rail', '#tabs', '#me', '#sync'].forEach(s => $(s).hidden = true);
   const last = store.get('trcm.role', ''), name = store.get('trcm.name', '');
   $('#view').innerHTML = `
