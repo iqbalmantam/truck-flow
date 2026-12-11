@@ -170,6 +170,35 @@ canvas:active{cursor:grabbing}
   .tabs button{font-size:13px}
   .tabs .n{display:none}
 }
+/* keterlambatan */
+.p-warn{background:rgba(233,176,32,.2);color:#8a5a00}
+.p-late{background:rgba(216,67,47,.15);color:#b3261e}
+:root[data-theme="dark"] .p-warn{color:#f2c14e}
+:root[data-theme="dark"] .p-late{color:#ff8a7a}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .p-warn{color:#f2c14e}:root:not([data-theme="light"]) .p-late{color:#ff8a7a}}
+.tabs #n-truk,.tabs #n-dock,.tabs #n-fork{display:none}
+.tabs .n.warn{background:#d8432f;color:#fff;border-radius:9px;padding:0 6px;opacity:1;min-width:18px;text-align:center}
+.row.sum{display:block;min-height:0;padding:10px 12px;background:var(--panel-2);cursor:default}
+.row.sum .t b{font:600 15px/1.3 var(--fb);letter-spacing:0}
+.legend{position:absolute;left:10px;bottom:10px;display:flex;gap:10px;align-items:center;padding:6px 10px;border:1px solid var(--line);border-radius:10px;background:var(--panel);box-shadow:var(--shadow);font-size:12px;color:var(--muted);pointer-events:none}
+.legend span{display:inline-flex;align-items:center;gap:5px}
+.legend i{width:9px;height:9px;border-radius:50%;background:var(--c)}
+.grab{display:none}
+/* HP tegak: peta penuh layar, panel jadi lembar geser dari bawah */
+@media (max-width:859px) and (min-height:501px),(max-width:599px){
+  .stage{display:block;--peek:86px}
+  .view{position:absolute;inset:0}
+  .panel{position:absolute;left:0;right:0;bottom:0;height:min(72%,560px);z-index:5;border:1px solid var(--line);border-bottom:0;border-radius:18px 18px 0 0;box-shadow:0 -10px 30px -12px rgba(0,0,0,.45);transform:translateY(calc(100% - var(--peek)));transition:transform .28s cubic-bezier(.2,.8,.2,1)}
+  .stage.sheet .panel,.stage.detail .panel{transform:none}
+  .stage.detail .panel{height:auto;max-height:72%}
+  .grab{display:flex;align-items:center;justify-content:center;flex:none;width:100%;height:22px;border:0;background:none;cursor:pointer;padding:0}
+  .grab::before{content:"";width:40px;height:5px;border-radius:3px;background:var(--line2)}
+  .stage.detail .grab{display:none}
+  .ctrl{top:10px}
+  .legend{bottom:calc(var(--peek) + 10px)}
+  #full{display:none}
+}
+@media (prefers-reduced-motion:reduce){.panel{transition:none!important}}
 /* HP mendatar: kembali berdampingan */
 @media (max-height:500px) and (min-width:600px){
   .stage{grid-template-columns:minmax(0,1fr) 300px;grid-template-rows:minmax(0,1fr)}
@@ -205,6 +234,7 @@ body.full .panel .ship{display:block;max-height:none;border:0}
 <main class="stage" id="stage">
   <div class="view" id="view">
     <canvas id="scene" role="img" aria-label="Peta isometrik gudang TRCM: dock, truk, dan forklift sesuai status ticket"></canvas>
+    <div class="legend" id="legend" title="Batas: antre 30/60 mnt, bongkar 45/60 mnt, selesai belum keluar 10/20 mnt"><span><i style="--c:var(--green)"></i>Normal</span><span><i style="--c:#e9b020"></i>Perhatian</span><span><i style="--c:#d8432f"></i>Terlambat</span></div>
     <div class="ctrl left">
       <button id="rot" class="txt" type="button" aria-pressed="false" title="Ganti sisi tampak gudang">Depan</button>
       <button id="tod" class="txt" type="button" title="Waktu: Auto / Siang / Sore / Malam">Auto</button>
@@ -218,9 +248,11 @@ body.full .panel .ship{display:block;max-height:none;border:0}
   </div>
 
   <aside class="panel" aria-label="Status operasional">
+    <button type="button" class="grab" id="grab" aria-expanded="false" aria-label="Buka atau tutup panel status"></button>
     <section class="kpis" id="kpis" aria-label="Ringkasan"></section>
     <div class="tabs" role="tablist">
-      <button type="button" role="tab" data-tab="truk" aria-selected="true">Truk <span class="n" id="n-truk"></span></button>
+      <button type="button" role="tab" data-tab="aksi" aria-selected="true">Tindakan <span class="n" id="n-aksi"></span></button>
+      <button type="button" role="tab" data-tab="truk" aria-selected="false">Truk <span class="n" id="n-truk"></span></button>
       <button type="button" role="tab" data-tab="dock" aria-selected="false">Dock <span class="n" id="n-dock"></span></button>
       <button type="button" role="tab" data-tab="fork" aria-selected="false">Forklift <span class="n" id="n-fork"></span></button>
       <button type="button" role="tab" data-tab="log" aria-selected="false">Aktivitas</button>
@@ -287,6 +319,20 @@ function stLabel(t){
     case 'done': return 'Selesai';
     default: return 'Keluar';
   }
+}
+/* Batas keterlambatan (menit): [kuning, merah]. Ubah angka di sini bila aturan gudang berbeda. */
+var LIM={queue:[30,60], work:[45,60], done:[10,20]};
+var SEV_COL=[null,[233,176,32],[216,67,47]];
+var SEV_TXT=['Normal','Perhatian','Terlambat'];
+function stageKey(t){ var s=t.tk&&t.tk.status; return s===ST.WAIT?'queue':(s===ST.LOADING?'work':(s===ST.DONE?'done':null)); }
+function stageSince(t){ var k=t.tk; if(!k)return NaN; return parseTs(k.status===ST.WAIT?k.createdAt:(k.status===ST.LOADING?k.startAt:k.finishAt)); }
+function ageMin(t){ var s=stageSince(t); return isFinite(s)?Math.max(0,(nowMs()-s)/60000):0; }
+function sevOf(t){ var k=stageKey(t); if(!k||t.exit)return 0; var m=ageMin(t), L=LIM[k]; return m>=L[1]?2:(m>=L[0]?1:0); }
+function sevReason(t){
+  var k=stageKey(t), m=Math.round(ageMin(t)), sv=sevOf(t), lim=sv?' · batas '+LIM[k][sv-1]+' mnt':'';
+  if(k==='queue') return 'Antre '+m+' mnt'+lim;
+  if(k==='work')  return 'Bongkar '+m+' mnt'+lim;
+  return 'Selesai '+m+' mnt, belum keluar'+lim;
 }
 function stClass(t){
   return {working:'p-work',queued:'p-wait',done:'p-done',leaving:'p-out'}[t.phase]||'p-in';
@@ -463,7 +509,7 @@ function toLeave(f,t){
 }
 function toSlot(t,k){ t.phase='arriving'; setRoute(t,[[t.x,t.y],[slotX(k),ROAD_Y]],0,false); }
 
-var F={bays:[],rb:[],trucks:[],queue:[],pending:[],fk:[],sel:null,ready:false,byId:{},tickets:[],backlog:0,
+var F={plans:{},bays:[],rb:[],trucks:[],queue:[],pending:[],fk:[],sel:null,ready:false,byId:{},tickets:[],backlog:0,
   samp:3,spawnT:0,hTruck:[],hDock:[],hAvg:[]};
 (function(){
   for(var i=0;i<BAYS;i++){ F.bays.push(null); F.fk.push({x:bayX(i)+1.8,y:17,h:Math.PI/2,carry:false,dir:1}); }
@@ -655,7 +701,7 @@ function toRearLeave(f,t){
   t.phase='leaving'; t.v=0; t.rt=rt; t.s=0; return true;
 }
 
-var paused=false, tab='truk', query='';
+var paused=false, tab='aksi', query='';
 
 /* ---------- Kanvas isometrik ---------- */
 var view=$('#view'), cv=$('#scene'), ctx=cv.getContext('2d');
@@ -1278,9 +1324,10 @@ function drawDynamic(near){
     if(far===!near) it.f();
   });
 }
-function chip(x,y,id,status,color,sel){
+function chip(x,y,id,status,color,sel,extra){
   ctx.font='700 13px "Barlow Condensed","Arial Narrow",sans-serif';
   var w1=ctx.measureText(id).width, sub=sel?status:'', ws=0;
+  if(extra) sub=sub?sub+' '+extra:extra;
   if(sub){ctx.font='600 11px "Barlow",system-ui,sans-serif'; ws=ctx.measureText(sub).width+8;}
   var w=22+w1+ws, h=20, r=6, x0=x-w/2, y0=y-h/2;
   ctx.fillStyle=T.shade; ctx.beginPath(); ctx.roundRect(x0,y0+2,w,h,r); ctx.fill();
@@ -1294,20 +1341,59 @@ function chip(x,y,id,status,color,sel){
 function drawLabels(){
   F.trucks.forEach(function(t){
     var sel=t.id===F.sel;
-    if(!sel&&(S<4.6||rearSide(t)!==rot))return;
+    var sv=sevOf(t);
+    if(!sel&&((sv===0&&S<4.6)||rearSide(t)!==rot))return;
     if(t.x>SPAWN_X-4||t.x<-26)return;
     var p=P(t.x,t.y,3.6), lift=sel?30:(t.n%2?20:36);
-    var c={working:T.orange,queued:T.green,done:T.teal,leaving:T.purple}[t.phase]||T.accent;
+    var c=sv?SEV_COL[sv]:({working:T.orange,queued:T.green,done:T.teal,leaving:T.purple}[t.phase]||T.accent);
+    if(sv){
+      var g0=P(t.x,t.y,0), pu=sv===2?.55+.35*Math.sin(CLK*4):.8;
+      ctx.save(); ctx.strokeStyle=rgba(c,pu); ctx.lineWidth=2.2; ctx.beginPath();
+      ctx.ellipse(g0[0],g0[1],Math.max(14,S*5.2),Math.max(7,S*2.6),0,0,6.3); ctx.stroke(); ctx.restore();
+    }
     ctx.strokeStyle=T.line; ctx.lineWidth=1; ctx.beginPath(); ctx.moveTo(p[0],p[1]); ctx.lineTo(p[0],p[1]-lift+10); ctx.stroke();
-    chip(p[0],p[1]-lift,t.label,stLabel(t),c,sel);
+    chip(p[0],p[1]-lift,t.label,stLabel(t),c,sel,sv?Math.round(ageMin(t))+'m':'');
     hits.push({id:t.id,x:p[0],y:p[1]+S*2});
   });
+}
+function ringPath(cx,cy,r,a0,a1){
+  var n=Math.max(8,Math.ceil(Math.abs(a1-a0)/.2)); ctx.beginPath();
+  for(var i=0;i<=n;i++){ var a=a0+(a1-a0)*i/n, q=P(cx+r*Math.cos(a),cy+r*Math.sin(a),0); if(i)ctx.lineTo(q[0],q[1]); else ctx.moveTo(q[0],q[1]); }
+  ctx.stroke();
+}
+function pill(x,y,txt,c){
+  ctx.font='700 11px "Barlow Condensed","Arial Narrow",sans-serif'; var w=ctx.measureText(txt).width+10;
+  ctx.fillStyle=T.panel; ctx.strokeStyle=col(c,1); ctx.lineWidth=1.2; ctx.beginPath(); ctx.roundRect(x-w/2,y-8,w,16,8); ctx.fill(); ctx.stroke();
+  ctx.fillStyle=T.fg; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillText(txt,x,y+.5);
+}
+function dockMark(t,cx,cy,r){
+  ctx.save(); ctx.lineCap='round';
+  var big=S>=3.2;
+  if(!t){
+    ctx.setLineDash([5,5]); ctx.lineWidth=1.5; ctx.strokeStyle=rgba(T.green,.6); ringPath(cx,cy,r,0,6.2832);
+  }else if(t.phase==='working'||t.phase==='done'){
+    var sv=sevOf(t), c=sv?SEV_COL[sv]:(t.phase==='done'?T.teal:T.orange), a0=-Math.PI/2;
+    if(t.phase==='working'){
+      var age=ageMin(t), f=Math.min(1,age/EXPECT);
+      ctx.lineWidth=3; ctx.strokeStyle=rgba(c,.25); ringPath(cx,cy,r,0,6.2832);
+      ctx.strokeStyle=rgba(c,1); ringPath(cx,cy,r,a0,a0+6.2832*Math.max(.02,f));
+      if(big){ var rem=EXPECT-age, q=P(cx,cy,0); pill(q[0],q[1],rem>=0?Math.round(rem)+'m':'+'+Math.round(-rem)+'m',c); }
+    }else{
+      ctx.lineWidth=3.2; ctx.strokeStyle=rgba(c,.4+.5*(.5+.5*Math.sin(CLK*3.2))); ringPath(cx,cy,r,0,6.2832);
+      if(big){ var q2=P(cx,cy,0); pill(q2[0],q2[1],'Out',c); }
+    }
+  }
+  ctx.restore();
+}
+function drawDockMarks(){
+  if(!rot){ for(var i=0;i<BAYS;i++) dockMark(F.bays[i],bayX(i),17.4,1.3); }
+  else{ for(var j=0;j<RBAYS;j++) dockMark(F.rb[j],rbayX(j),-15.3,1.35); }
 }
 function render(){
   if(!T)readTheme();
   ctx.setTransform(dpr,0,0,dpr,0,0); ctx.clearRect(0,0,W,H);
   fit(); drawGround(); var inf=sunInfo(); drawSun(inf); drawClouds(inf); drawBays(); drawFarFence(); hits=[];
-  drawDynamic(false); drawBuilding(); drawDynamic(true); drawLight(inf); drawLabels();
+  drawDynamic(false); drawBuilding(); drawDynamic(true); drawLight(inf); drawDockMarks(); drawLabels();
 }
 function resize(){
   var r=view.getBoundingClientRect(); W=Math.max(10,r.width); H=Math.max(10,r.height);
@@ -1412,6 +1498,24 @@ function forkRows(){
 }
 var detail=false;
 function showDetail(v){ detail=v; $('#stage').classList.toggle('detail',v&&!!F.byId[F.sel]); ui(true); }
+function aksiRows(){
+  var out=[], w=F.trucks.concat(F.pending).filter(function(t){return t.tk&&t.tk.status===ST.WAIT}).length;
+  var st=tkStats(), working=F.trucks.filter(function(t){return t.phase==='working'}).length;
+  var occ=F.trucks.concat(F.pending).filter(function(t){return t.tk&&(t.tk.status===ST.LOADING||t.tk.status===ST.DONE)&&!t.exit}).length, free=Math.max(0,NDOCK-occ);
+  var avg=isFinite(st.avgWork)?st.avgWork/60000:EXPECT, est=w>free?Math.ceil(((w-free)/Math.max(1,working))*avg):0;
+  var sum=w?('Antrean '+w+' truk · '+(est?'perkiraan tunggu ±'+est+' mnt':'dock tersedia, langsung dilayani')):'Antrean kosong';
+  out.push({k:'sum',t:'',cls:'row sum',html:'<span class="t"><b>'+sum+'</b><small>'+free+' dock kosong dari '+NDOCK+' · rata-rata bongkar '+(isFinite(st.avgWork)?fmtDur(st.avgWork):'belum ada data')+'</small></span>'});
+  F.trucks.filter(function(t){ return t.tk&&(sevOf(t)>0||t.tk.status===ST.DONE)&&!t.exit; })
+    .sort(function(a,b){return (sevOf(b)-sevOf(a))||(ageMin(b)-ageMin(a))})
+    .forEach(function(t){
+      var k=t.tk, sv=sevOf(t), dk=k.dock>0?' · Dock '+dockName(k.dock):'';
+      if(!match([t.label,k.driver,k.ticketId,sevReason(t)].join(' ')))return;
+      var act=stageKey(t)==='done'?'Segera Truck Out':(stageKey(t)==='queue'?'Cek dock kosong':'Cek progres bongkar');
+      out.push({k:'a'+t.id,t:t.id,cls:'row'+(t.id===F.sel?' on':''),
+        html:'<span class="bar" style="--c:'+(sv?'rgb('+SEV_COL[sv].join(',')+')':'var(--teal)')+'"></span><span class="t"><b>'+esc(t.label)+'</b><small>'+esc(sevReason(t))+esc(dk)+'</small><small>'+act+'</small></span><span class="pill '+(sv===2?'p-late':(sv===1?'p-warn':'p-wait'))+'">'+(sv?SEV_TXT[sv]:'Siap keluar')+'</span>'});
+    });
+  return out;
+}
 function setTab(n){
   tab=n; $('.body').scrollTop=0;
   document.querySelectorAll('.tabs button').forEach(function(b){b.setAttribute('aria-selected',b.dataset.tab===n?'true':'false')});
@@ -1431,6 +1535,15 @@ var hold=false;
 document.querySelector('.panel').addEventListener('pointerdown',function(){hold=true});
 ['pointerup','pointercancel'].forEach(function(n){window.addEventListener(n,function(){hold=false})});
 
+function planLine(k){
+  var p=F.plans&&F.plans[k.planNo]; if(!p) return '';
+  var sched=String(p.waktu||'').slice(0,5), arr=String(k.createdAt||'').slice(11,16);
+  var d='';
+  var m=/^(\d{1,2}):(\d{2})/.exec(sched), a=/^(\d{1,2}):(\d{2})/.exec(arr);
+  if(m&&a){ var diff=(+a[1]*60+ +a[2])-(+m[1]*60+ +m[2]); d=diff>5?'terlambat '+diff+' mnt':(diff<-5?'lebih awal '+(-diff)+' mnt':'tepat waktu'); }
+  if(!sched) return '';
+  return '<div class="shipmeta"><span>Jadwal '+esc(sched)+' · tiba '+esc(arr||'–')+(d?' · <b>'+d+'</b>':'')+'</span></div>';
+}
 function shipHTML(){
   var t=F.byId[F.sel];
   if(!t||!t.tk) return '';
@@ -1443,6 +1556,7 @@ function shipHTML(){
   return '<div class="shiphead"><span class="plate">'+esc(t.label)+'</span><span class="pill '+stClass(t)+'">'+esc(pillText(t))+'</span>'+
     '<button type="button" class="x" aria-label="Tutup detail"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>'+
     '<div class="shipmeta"><b>'+esc(where(t))+'</b> · '+esc(k.driver)+' <span>· '+esc(k.jenisBarang)+' → '+esc(k.tujuan)+'</span><span class="mono">'+esc(k.ticketId)+'</span></div>'+
+    planLine(k)+
     '<ol class="steps">'+li+'</ol>'+
     '<button type="button" class="open" data-open="'+esc(k.ticketId)+'">Buka ticket</button>';
 }
@@ -1473,15 +1587,27 @@ function ui(force){
   setHTML(feedEl,fh);
   var log=tab==='log';
   feedEl.hidden=!log; listEl.hidden=log;
-  var rows=log?[]:(tab==='dock'?dockRows():(tab==='fork'?forkRows():trukRows()));
+  var rows=log?[]:(tab==='aksi'?aksiRows():(tab==='dock'?dockRows():(tab==='fork'?forkRows():trukRows())));
   if(!log) sync(listEl,rows);
-  if(!log&&!rows.length){emptyEl.hidden=false;emptyEl.textContent=query?'Tidak ada hasil untuk “'+query+'”.':(F.ready?'Belum ada truk di lokasi. Truk muncul setelah Security membuat ticket.':'Menunggu data dari aplikasi.')}else emptyEl.hidden=true;
+  if(!log&&tab==='aksi'&&rows.length===1&&!query){emptyEl.hidden=false;emptyEl.textContent='Semua truk berjalan sesuai acuan. Batas: antre '+LIM.queue.join('/')+' mnt, bongkar '+LIM.work.join('/')+' mnt, selesai belum keluar '+LIM.done.join('/')+' mnt.'}else if(!log&&!rows.length){emptyEl.hidden=false;emptyEl.textContent=query?'Tidak ada hasil untuk “'+query+'”.':(F.ready?'Belum ada truk di lokasi. Truk muncul setelah Security membuat ticket.':'Menunggu data dari aplikasi.')}else emptyEl.hidden=true;
   $('#n-dock').textContent=busy+'/'+NDOCK;
   $('#n-fork').textContent=F.fk.filter(function(k,i){return F.bays[i]&&F.bays[i].phase==='working'}).length+'/'+BAYS;
   $('#n-truk').textContent=F.trucks.length+F.pending.length;
+  var nl=F.trucks.filter(function(t){return sevOf(t)>0}).length, na=$('#n-aksi'); na.textContent=nl||''; na.className='n'+(nl?' warn':'');
   setHTML(shipEl,shipHTML());
   $('#stage').classList.toggle('detail',detail&&!!F.byId[F.sel]);
 }
+$('#legend').title='Batas: antre '+LIM.queue.join('/')+' mnt, bongkar '+LIM.work.join('/')+' mnt, selesai belum keluar '+LIM.done.join('/')+' mnt';
+var stageEl=$('#stage'), grabEl=$('#grab');
+function setPeek(){ var h=grabEl.offsetHeight+$('#kpis').offsetHeight; if(h>40) stageEl.style.setProperty('--peek',h+'px'); }
+window.addEventListener('resize',setPeek); setTimeout(setPeek,300); setInterval(setPeek,2000);
+function setOpen(v){ stageEl.classList.toggle("sheet",v); grabEl.setAttribute('aria-expanded',String(v)); }
+grabEl.addEventListener('click',function(){ setOpen(!stageEl.classList.contains("sheet")); });
+(function(){ var y0=null; grabEl.addEventListener('pointerdown',function(e){y0=e.clientY});
+  grabEl.addEventListener('pointerup',function(e){ if(y0===null)return; var dy=e.clientY-y0; y0=null; if(Math.abs(dy)>24){ setOpen(dy<0); e.preventDefault(); } }); })();
+$('#kpis').addEventListener('click',function(){ setOpen(!stageEl.classList.contains("sheet")); });
+$('.tabs').addEventListener('click',function(){ setOpen(true); });
+$('#scene').addEventListener('pointerdown',function(){ if(stageEl.classList.contains("sheet")) setOpen(false); });
 var qi=$('#q');
 qi.addEventListener('input',function(){query=qi.value.trim().toLowerCase();ui(true)});
 qi.addEventListener('keydown',function(e){
@@ -1539,6 +1665,7 @@ window.addEventListener('message',function(e){
   if(d.type==='trcm:full'){ setFull(!!d.on); return; }
   if(d.type!=='trcm:data')return;
   if(d.theme) document.documentElement.setAttribute('data-theme',d.theme);
+  F.plans={}; (d.plans||[]).forEach(function(p){F.plans[p.no]=p});
   gotData=true; reconcile(d.tickets||[],d.serverNow);
   setSync('Sinkron '+(d.syncAt||String(d.serverNow||'').slice(11,16)));
   ui(true);

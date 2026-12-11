@@ -1394,7 +1394,7 @@ const Live = { frame: null, ready: false };
 function livePost() {
   const f = Live.frame; if (!f || !Live.ready || !f.contentWindow) return;
   const th = document.documentElement.getAttribute('data-theme') || (matchMedia('(prefers-color-scheme:dark)').matches ? 'dark' : 'light');
-  f.contentWindow.postMessage({ type: 'trcm:data', tickets: S.data.tickets, serverNow: S.data.serverNow, theme: th, syncAt: S.synced }, '*');
+  f.contentWindow.postMessage({ type: 'trcm:data', tickets: S.data.tickets, plans: S.data.plans || [], serverNow: S.data.serverNow, theme: th, syncAt: S.synced }, '*');
 }
 function liveFull(on) { document.documentElement.classList.toggle('live-full', on); }
 function liveClose() {                             // keluar dari layar penuh, di frame dan di aplikasi

@@ -85,6 +85,16 @@ Tab **Gudang** (semua role) menampilkan gudang isometrik yang digerakkan data ti
 | Selesai Bongkar | Truk tetap di dock, tanda selesai |
 | Truck Keluar | Truk jalan keluar gerbang lalu hilang dari peta |
 
+**Penanda keterlambatan**: truk yang melewati batas diberi cincin dan label menit di peta (kuning = perhatian, merah = terlambat). Tab **Tindakan** (default) mengurutkan truk bermasalah beserta saran langkahnya, perkiraan waktu tunggu antrean, dan jadwal plan vs kedatangan. Setiap dock punya tanda: cincin putus-putus hijau (kosong), cincin progres + sisa menit (bongkar), cincin berdenyut + "Out" (selesai, siap keluar).
+
+| Tahap | Kuning | Merah |
+|---|---|---|
+| Antre (Waiting Bongkar) | 30 mnt | 60 mnt |
+| Bongkar (Sedang Bongkar) | 45 mnt | 60 mnt |
+| Selesai belum keluar | 10 mnt | 20 mnt |
+
+Ubah angkanya di konstanta `LIM` pada `gudang.html` (menit, `[kuning, merah]`). Di HP, peta tampil penuh dan panel menjadi lembar yang ditarik dari bawah (ketuk atau geser pegangan di atasnya).
+
 **Tampilan**: tab Gudang mengisi satu layar. Di desktop peta ada di kiri dan panel (Truk, Dock, Forklift, Aktivitas) di kanan; di HP peta di atas dan panel di bawahnya. Detail ticket muncul setelah truk dipilih. Tombol layar penuh ada di pojok kanan atas peta (tutup dengan tombol yang sama atau Esc), dan peta bisa dicubit untuk zoom.
 
 Dock dipilih Checker saat **Start Loading** (pilihan "Otomatis" mengambil dock kosong pertama) dan disimpan di kolom `Dock` sheet `Tickets`. Dock 1-12 = D1-D12 (depan), 13-22 = B1-B10 (belakang). Dock baru kosong setelah Truck Out. Data diperbarui otomatis tiap polling; sheet lama tanpa kolom `Dock` tetap bekerja (kolom ditambah otomatis saat scan pertama).
