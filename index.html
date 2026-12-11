@@ -464,11 +464,20 @@ body{background:var(--bg)}
 .row.plan .plate{font-size:20px;padding:0 8px}
 .row.plan .c-status .badge{font-size:12.5px;padding:2px 9px 2px 7px}
 .row.plan .c-status .mono{display:none}
-@media(max-width:519px){
-  .datebar{flex-wrap:wrap}
-  .datebar .datepick{flex:1 1 100%;order:-1}
-  .datebar>.ibtn,.datebar>.btn{flex:1}
+@media(max-width:599px){
+  .stat{padding:10px 12px}
+  .stat b{font-size:30px}
+  .datepick{padding:0 12px}
 }
+.datebar [hidden]{display:none!important}
+.datepick span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.panel-h h2,.list-h h2{white-space:nowrap}
+.panel-h .btn,.list-h .btn{white-space:nowrap;flex:none}
+@media(max-width:399px){.panel-h h2,.list-h h2{font-size:26px}.datepick .ic{display:none}.datepick{justify-content:center}}
+@media(max-width:359px){.list-h{gap:8px}.panel-h h2,.list-h h2{font-size:22px}.list-h .btn{padding:0 12px}}
+.col:not(:has(.tk)){padding:4px 10px 6px}
+.col:not(:has(.tk)) h2{margin:8px 4px 4px}
+.col:not(:has(.tk)) .none{padding:0 4px 8px;font-size:13.5px}
 @media(min-width:700px){
   .row.plan{grid-template-columns:72px 170px minmax(0,1fr) auto auto;grid-template-areas:"time plate info status act";gap:12px 16px}
 }
@@ -755,10 +764,10 @@ function fmtDur(ms) {
 const clock = ts => (ts ? String(ts).slice(11, 16) : '-');
 function shiftDate(d, n) { const t = new Date(d + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); }
 function fmtDateShort(d) {
-  try { return new Date(d + 'T00:00:00Z').toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }); }
+  try { return new Date(d + 'T00:00:00Z').toLocaleDateString('id-ID', { weekday: innerWidth < 400 ? undefined : 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }); }
   catch (e) { return d; }
 }
-function setPlanDate(d) { $('#planDate').value = d; $('#planDateTxt').textContent = fmtDateShort(d); }
+function setPlanDate(d) { $('#planDate').value = d; $('#planDateTxt').textContent = fmtDateShort(d); const t = $('[data-act="date-today"]'); if (t) t.hidden = d === S.data.today; }
 function dateHint() { const i = $('#pf-date'), h = $('#pfDateTxt'); if (i && h) h.textContent = i.value ? fmtDateLong(i.value) : ''; }
 function fmtDateLong(d) {
   try { return new Date(d + 'T00:00:00Z').toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }); }
@@ -1297,7 +1306,7 @@ VIEWS.plan = {
         <div class="c-time">${esc(p.waktu)}</div><div class="c-plate">${plate(p.noPlat)}</div>
         <div class="c-info"><strong>${esc(p.driver)}</strong><span>${esc(p.jenisBarang)} → ${esc(p.tujuan)}</span></div>
         <div class="c-status">${st}</div><div class="c-act">${act}</div></article>`;
-    }).join('') : `<div class="empty">${icon('calendar')}<b>Belum ada plan untuk ${esc(fmtDateLong(d))}</b><span>Tambahkan truk yang dijadwalkan datang pada hari itu.</span><button class="btn btn-blue btn-sm" data-act="open-plan">${icon('plus')}Tambah plan</button></div>`;
+    }).join('') : `<div class="empty">${icon('calendar')}<b>Belum ada plan untuk ${esc(fmtDateLong(d))}</b><span>Tambahkan truk yang dijadwalkan datang pada hari itu dengan tombol Tambah plan di atas.</span></div>`;
     const uniq = k => [...new Set(S.data.plans.map(p => p[k]).filter(Boolean))].map(v => `<option value="${esc(v)}">`).join('');
     $('#dlGoods').innerHTML = uniq('jenisBarang'); $('#dlDest').innerHTML = uniq('tujuan');
   }
