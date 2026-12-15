@@ -231,7 +231,12 @@ main{padding-top:16px}
 .dk-b:hover:not(:disabled){border-color:var(--line2)}
 .dk-b:focus-visible{outline:0;border-color:var(--focus);box-shadow:0 0 0 4px color-mix(in srgb,var(--focus) 28%,transparent)}
 .dk-b[aria-pressed="true"]{background:var(--c);border-color:var(--c);color:#fff}
-.dk-b[aria-pressed="true"] small{color:rgba(255,255,255,.88)}
+.dk-b{position:relative}
+.dk-b[aria-pressed="true"] small{color:rgba(255,255,255,.95)}
+.dk-b[aria-pressed="true"]::after{content:"";position:absolute;top:7px;right:9px;width:5px;height:9px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg)}
+.dk-b:disabled small{text-decoration:none}
+@media(prefers-reduced-motion:reduce){.dk-b{transition:none}}
+select.inp[aria-invalid="true"],.inp[aria-invalid="true"]{border-color:var(--red)}
 .dk-b:disabled{cursor:not-allowed;background:transparent;border-style:dashed;color:var(--muted)}
 .dk-sum{margin-top:10px;font-size:13px;color:var(--tx2);line-height:1.35}
 .panel{background:var(--card);border-radius:var(--r-lg);padding:18px;box-shadow:var(--sh2),0 0 0 1px var(--hair);margin-bottom:16px}
@@ -1702,7 +1707,11 @@ $('#dlgCam').addEventListener('close', () => { if (cam) closeCam(); });
 async function submitPlan() {
   const err = $('#planErr'), btn = $('#planSubmit');
   const payload = { tanggal: $('#pf-date').value, waktu: $('#pf-time').value, noPlat: $('#pf-plat').value, driver: $('#pf-driver').value, noPoDo: $('#pf-po').value, jenisTransaksi: $('#pf-trx').value, jenisTruck: $('#pf-truck').value };
-  if (!payload.tanggal || !payload.waktu || !payload.noPlat.trim() || !payload.driver.trim() || !payload.noPoDo.trim() || !payload.jenisTransaksi || !payload.jenisTruck) { err.textContent = 'Lengkapi semua kolom.'; err.hidden = false; return; }
+  const need = [['pf-date', 'Tanggal', payload.tanggal], ['pf-time', 'Waktu', payload.waktu], ['pf-plat', 'No plat', payload.noPlat.trim()], ['pf-driver', 'Driver', payload.driver.trim()],
+    ['pf-po', 'No PO/DO', payload.noPoDo.trim()], ['pf-trx', 'Jenis transaksi', payload.jenisTransaksi], ['pf-truck', 'Jenis truck', payload.jenisTruck]];
+  need.forEach(([id, , v]) => $('#' + id).setAttribute('aria-invalid', v ? 'false' : 'true'));
+  const miss = need.filter(n => !n[2]);
+  if (miss.length) { err.textContent = 'Lengkapi: ' + miss.map(n => n[1]).join(', ') + '.'; err.hidden = false; $('#' + miss[0][0]).focus(); return; }
   err.hidden = true; btn.disabled = true; btn.innerHTML = '<span class="spin"></span>Menyimpan…';
   try {
     const p = await api('addPlan', payload);
