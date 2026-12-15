@@ -1384,8 +1384,6 @@ VIEWS.plan = {
         <div class="c-info"><strong>${esc(p.driver)}</strong><span>${esc(tripInfo(p))}</span></div>
         <div class="c-status">${st}</div><div class="c-act">${act}</div></article>`;
     }).join('') : `<div class="empty">${icon('calendar')}<b>Belum ada plan untuk ${esc(fmtDateLong(d))}</b><span>Tambahkan truk yang dijadwalkan datang pada hari itu dengan tombol Tambah plan di atas.</span></div>`;
-    const uniq = k => [...new Set(S.data.plans.map(p => p[k]).filter(Boolean))].map(v => `<option value="${esc(v)}">`).join('');
-    $('#dlGoods').innerHTML = uniq('jenisBarang'); $('#dlDest').innerHTML = uniq('tujuan');
   }
 };
 
@@ -1405,7 +1403,7 @@ VIEWS.ticket = {
           <label class="field"><span>Driver</span><input class="inp" id="mf-driver" required autocomplete="off" maxlength="60" placeholder="Nama driver"></label>
           <div class="two">
             <label class="field"><span>Jenis barang</span><input class="inp" id="mf-goods" required autocomplete="off" maxlength="60" list="dlGoods"></label>
-            <label class="field"><span>Tujuan</span><input class="inp" id="mf-dest" required autocomplete="off" maxlength="60" list="dlDest"></label>
+            <label class="field"><span>Tujuan</span><input class="inp" id="mf-dest" required autocomplete="off" maxlength="60" list="dlDest"></label><datalist id="dlGoods"></datalist><datalist id="dlDest"></datalist>
           </div>
           <button class="btn btn-green btn-block" type="submit" id="manualBtn">${icon('ticket')}Buat ticket</button>
         </form>
@@ -1430,8 +1428,8 @@ VIEWS.ticket = {
         <div class="q-i">${plate(p.noPlat)}<small>${p.tanggal !== S.data.today ? esc(p.tanggal) + ' · ' : ''}${esc(p.waktu)} · ${esc(p.driver)} · ${esc(tripInfo(p))}</small></div>
         <button class="btn btn-green btn-sm" data-act="mk-ticket" data-no="${p.no}">${icon('ticket')}Buat</button></div>`).join('')
       : `<div class="empty">${icon('check')}${S.filter ? '<b>Tidak ada plan yang cocok</b><span>Periksa ejaan no plat atau nama driver.</span>' : '<b>Semua plan sudah punya ticket</b><span>Truk datang tanpa plan? Buat ticket manual di bawah.</span>'}</div>`;
-    const uniq = k => [...new Set(S.data.plans.map(p => p[k]).filter(Boolean))].map(v => `<option value="${esc(v)}">`).join('');
-    $('#dlGoods').innerHTML = uniq('jenisBarang'); $('#dlDest').innerHTML = uniq('tujuan');
+    const uniq = k => [...new Set(S.data.tickets.map(t => t[k]).filter(Boolean))].map(v => `<option value="${esc(v)}">`).join('');
+    const g = $('#dlGoods'), d = $('#dlDest'); if (g) g.innerHTML = uniq('jenisBarang'); if (d) d.innerHTML = uniq('tujuan');
     VIEWS.ticket.hint();
   }
 };

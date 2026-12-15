@@ -208,6 +208,8 @@ function sheet_(name) {
 
 function formatSheet_(sh, name) {
   const headers = HEADERS[name];
+  // Sheet lama bisa punya lebih sedikit kolom dari skema baru -> tambah dulu agar range tidak di luar grid
+  if (sh.getMaxColumns() < headers.length) sh.insertColumnsAfter(sh.getMaxColumns(), headers.length - sh.getMaxColumns());
   sh.getRange(1, 1, 1, headers.length).setValues([headers])
     .setFontWeight('bold').setBackground('#0e1b33').setFontColor('#ffffff');
   sh.setFrozenRows(1);
