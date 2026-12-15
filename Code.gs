@@ -42,18 +42,24 @@ const ST = {
 };
 
 const HEADERS = {
-  Admin_Plan: ['No', 'Tanggal', 'Waktu', 'No_Plat', 'Driver', 'Jenis_Barang', 'Tujuan', 'Status_Plan', 'Created_At', 'Created_By'],
-  Tickets: ['Ticket_ID', 'Plan_No', 'Tanggal', 'No_Plat', 'Driver', 'Jenis_Barang', 'Tujuan', 'Status', 'Created_By', 'Created_At', 'Updated_At', 'Notes', 'Start_At', 'Finish_At', 'Out_At', 'Dock'],
+  Admin_Plan: ['No', 'Tanggal', 'Waktu', 'No_Plat', 'Driver', 'Jenis_Barang', 'Tujuan', 'Status_Plan', 'Created_At', 'Created_By', 'Jenis_Transaksi', 'Jenis_Truck', 'No_PoDo'],
+  Tickets: ['Ticket_ID', 'Plan_No', 'Tanggal', 'No_Plat', 'Driver', 'Jenis_Barang', 'Tujuan', 'Status', 'Created_By', 'Created_At', 'Updated_At', 'Notes', 'Start_At', 'Finish_At', 'Out_At', 'Dock', 'Jenis_Transaksi', 'Jenis_Truck', 'No_PoDo'],
   Scan_Log: ['Timestamp', 'Ticket_ID', 'No_Plat', 'Role', 'Status_Baru', 'Scanner_By', 'Keterangan']
 };
 
 // Indeks kolom (0-based) agar tidak ada "angka ajaib" tersebar di kode
-const P = { NO: 0, DATE: 1, TIME: 2, PLAT: 3, DRIVER: 4, GOODS: 5, DEST: 6, STATUS: 7, CREATED: 8, BY: 9 };
-const T = { ID: 0, PLAN: 1, DATE: 2, PLAT: 3, DRIVER: 4, GOODS: 5, DEST: 6, STATUS: 7, BY: 8, CREATED: 9, UPDATED: 10, NOTES: 11, START: 12, FINISH: 13, OUT: 14, DOCK: 15 };
+const P = { NO: 0, DATE: 1, TIME: 2, PLAT: 3, DRIVER: 4, GOODS: 5, DEST: 6, STATUS: 7, CREATED: 8, BY: 9, TRX: 10, TRUCK: 11, PODO: 12 };
+const T = { ID: 0, PLAN: 1, DATE: 2, PLAT: 3, DRIVER: 4, GOODS: 5, DEST: 6, STATUS: 7, BY: 8, CREATED: 9, UPDATED: 10, NOTES: 11, START: 12, FINISH: 13, OUT: 14, DOCK: 15, TRX: 16, TRUCK: 17, PODO: 18 };
 
-// Gudang Live: 12 dock depan (D1-D12) + 10 dock belakang (B1-B10) = nomor 1..22
-const DOCK_COUNT = 22;
-function dockName_(n) { return n <= 12 ? 'D' + n : 'B' + (n - 12); }
+// Dock = pasangan pintu, slot 1..17 (12 depan + 5 belakang). Harus sama dengan DOCK_MAP di index.html / gudang.html.
+const DOCK_LABELS = ['1&2', '3&4', '5&6', '7&8', '9&10', '11&12', '13&14', '15&16', '17&18', '19&20', '21&22', '23&24',
+                     '15&16', '17&18', '19&20', '21&22', '23&24'];
+const DOCK_COUNT = DOCK_LABELS.length;
+function dockName_(n) { return (n <= 12 ? 'Depan ' : 'Belakang ') + DOCK_LABELS[n - 1]; }
+
+// Pilihan yang sama dengan form Admin Plan di index.html
+const TRX_TYPES = ['Inbound', 'Outbound'];
+const TRUCK_TYPES = ['Wingbox', 'Big Mama', '40 Feet Container', '20 Feet Container', 'Losbak', 'Tronton', 'Blind Van', 'CDD', 'CDE', 'Mobil Pribadi'];
 
 // Aksi scan: siapa boleh, dari status apa ke status apa
 const SCAN_ACTIONS = {
@@ -122,7 +128,7 @@ function apiCall(req) {
 
     if (action === 'dashboard') {
       auth_(req);
-      return { ok: true, data: dashboard_() };
+      return { ok: true, data: dashboardCached_() };
     }
 
     const writers = {
@@ -143,6 +149,7 @@ function apiCall(req) {
     try {
       return { ok: true, data: w.fn(payload, req) };
     } finally {
+      try { CacheService.getScriptCache().remove(DASH_KEY); } catch (e) { /* abaikan */ }
       lock.releaseLock();
     }
   } catch (err) {
@@ -183,7 +190,9 @@ function ss_() {
 }
 
 // Pastikan sheet + header ada. Aman dipanggil berulang.
+const sheetMemo_ = {};   // cache per eksekusi: cek header cukup sekali per sheet
 function sheet_(name) {
+  if (sheetMemo_[name]) return sheetMemo_[name];
   const ss = ss_();
   let sh = ss.getSheetByName(name);
   const headers = HEADERS[name];
@@ -194,7 +203,7 @@ function sheet_(name) {
     // sheet lama / header kurang -> lengkapi tanpa menghapus data
     formatSheet_(sh, name);
   }
-  return sh;
+  return (sheetMemo_[name] = sh);
 }
 
 function formatSheet_(sh, name) {
@@ -206,8 +215,8 @@ function formatSheet_(sh, name) {
   // Kolom teks supaya tanggal/jam/plat TIDAK diubah Sheets menjadi tipe Date/angka.
   // (Ini penyebab klasik data kosong di aplikasi: objek Date tidak bisa dikirim ke browser.)
   const textCols = {
-    Admin_Plan: [P.DATE, P.TIME, P.PLAT, P.CREATED],
-    Tickets: [T.DATE, T.PLAT, T.CREATED, T.UPDATED, T.START, T.FINISH, T.OUT],
+    Admin_Plan: [P.DATE, P.TIME, P.PLAT, P.CREATED, P.PODO],
+    Tickets: [T.DATE, T.PLAT, T.CREATED, T.UPDATED, T.START, T.FINISH, T.OUT, T.PODO],
     Scan_Log: [0, 1, 2]
   }[name];
   textCols.forEach(function (c) {
@@ -273,6 +282,13 @@ function checkPlat_(s) {
   return fmtPlat_(n);
 }
 
+function oneOf_(s, list, label) {
+  const t = String(s || '').trim();
+  if (!t) throw new UserError(label + ' wajib dipilih.');
+  if (list.indexOf(t) === -1) throw new UserError(label + ' tidak valid.');
+  return t;
+}
+
 function checkDate_(s) {
   const t = String(s || '');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(t) || isNaN(new Date(t + 'T00:00:00Z').getTime())) throw new UserError('Tanggal tidak valid.');
@@ -298,7 +314,10 @@ function toPlan_(r) {
     driver: cellText_(v[P.DRIVER]),
     jenisBarang: cellText_(v[P.GOODS]),
     tujuan: cellText_(v[P.DEST]),
-    statusPlan: cellText_(v[P.STATUS]) || 'Planned'
+    statusPlan: cellText_(v[P.STATUS]) || 'Planned',
+    jenisTransaksi: cellText_(v[P.TRX]),
+    jenisTruck: cellText_(v[P.TRUCK]),
+    noPoDo: cellText_(v[P.PODO])
   };
 }
 
@@ -320,7 +339,10 @@ function toTicket_(r) {
     startAt: cellText_(v[T.START], 'datetime'),
     finishAt: cellText_(v[T.FINISH], 'datetime'),
     outAt: cellText_(v[T.OUT], 'datetime'),
-    dock: Number(v[T.DOCK]) > 0 ? Number(v[T.DOCK]) : 0
+    dock: Number(v[T.DOCK]) > 0 ? Number(v[T.DOCK]) : 0,
+    jenisTransaksi: cellText_(v[T.TRX]),
+    jenisTruck: cellText_(v[T.TRUCK]),
+    noPoDo: cellText_(v[T.PODO])
   };
 }
 
@@ -329,6 +351,23 @@ function isActive_(t) { return t.status !== ST.OUT && t.status !== ST.VOID; }
 // ------------------------------------------------------------
 // READ: dashboard
 // ------------------------------------------------------------
+const DASH_KEY = 'trcm.dash', DASH_TTL = 5;   // detik
+
+// Banyak perangkat polling bersamaan -> cukup satu kali baca Sheet per DASH_TTL detik
+function dashboardCached_() {
+  const cache = CacheService.getScriptCache();
+  try {
+    const hit = cache.get(DASH_KEY);
+    if (hit) return JSON.parse(hit);
+  } catch (e) { /* cache gagal, baca langsung */ }
+  const data = dashboard_();
+  try {
+    const json = JSON.stringify(data);
+    if (json.length < 90000) cache.put(DASH_KEY, json, DASH_TTL);   // batas CacheService 100 KB
+  } catch (e) { /* abaikan */ }
+  return data;
+}
+
 function dashboard_() {
   const from = daysAgoStr_(DAYS_BACK);
   const tickets = readRows_(sheet_(SHEETS.TICKET), HEADERS.Tickets.length)
@@ -355,8 +394,11 @@ function addPlan_(d, req) {
     waktu: checkTime_(d.waktu),
     noPlat: checkPlat_(d.noPlat),
     driver: clean_(d.driver, 60, 'Driver', true),
-    jenisBarang: clean_(d.jenisBarang, 60, 'Jenis barang', true),
-    tujuan: clean_(d.tujuan, 60, 'Tujuan', true)
+    noPoDo: clean_(d.noPoDo, 40, 'No PO/DO', true),
+    jenisTransaksi: oneOf_(d.jenisTransaksi, TRX_TYPES, 'Jenis transaksi'),
+    jenisTruck: oneOf_(d.jenisTruck, TRUCK_TYPES, 'Jenis truck'),
+    jenisBarang: '',
+    tujuan: ''
   };
 
   const sh = sheet_(SHEETS.PLAN);
@@ -372,7 +414,8 @@ function addPlan_(d, req) {
 
   plan.no = maxNo + 1;
   plan.statusPlan = 'Planned';
-  sh.appendRow([plan.no, plan.tanggal, plan.waktu, plan.noPlat, plan.driver, plan.jenisBarang, plan.tujuan, 'Planned', nowStr_(), clean_(req.name, 40, '', false) || 'Admin']);
+  sh.appendRow([plan.no, plan.tanggal, plan.waktu, plan.noPlat, plan.driver, plan.jenisBarang, plan.tujuan, 'Planned', nowStr_(), clean_(req.name, 40, '', false) || 'Admin',
+    plan.jenisTransaksi, plan.jenisTruck, plan.noPoDo]);
   return plan;
 }
 
@@ -441,13 +484,15 @@ function createTicket_(data, createdBy, tickets) {
   const now = nowStr_();
   sh.appendRow([
     id, data.planNo === '' ? '' : data.planNo, data.tanggal, data.noPlat, data.driver, data.jenisBarang, data.tujuan,
-    ST.WAIT, createdBy, now, now, data.notes || '', '', '', '', ''
+    ST.WAIT, createdBy, now, now, data.notes || '', '', '', '', '',
+    data.jenisTransaksi || '', data.jenisTruck || '', data.noPoDo || ''
   ]);
   log_(id, data.noPlat, 'security', ST.WAIT, createdBy, 'Ticket dibuat');
   return {
     ticketId: id, planNo: data.planNo, tanggal: data.tanggal, noPlat: data.noPlat, driver: data.driver,
     jenisBarang: data.jenisBarang, tujuan: data.tujuan, status: ST.WAIT, createdBy: createdBy,
-    createdAt: now, updatedAt: now, notes: data.notes || '', startAt: '', finishAt: '', outAt: '', dock: 0
+    createdAt: now, updatedAt: now, notes: data.notes || '', startAt: '', finishAt: '', outAt: '', dock: 0,
+    jenisTransaksi: data.jenisTransaksi || '', jenisTruck: data.jenisTruck || '', noPoDo: data.noPoDo || ''
   };
 }
 
@@ -465,7 +510,8 @@ function ticketFromPlan_(d, req) {
 
   const ticket = createTicket_({
     planNo: plan.no, tanggal: plan.tanggal, noPlat: plan.noPlat, driver: plan.driver,
-    jenisBarang: plan.jenisBarang, tujuan: plan.tujuan, notes: 'Dari Admin Plan'
+    jenisBarang: plan.jenisBarang, tujuan: plan.tujuan, notes: 'Dari Admin Plan',
+    jenisTransaksi: plan.jenisTransaksi, jenisTruck: plan.jenisTruck, noPoDo: plan.noPoDo
   }, clean_(req.name, 40, '', false) || 'Security', tickets);
 
   sheet_(SHEETS.PLAN).getRange(hit.row, P.STATUS + 1).setValue('Ticketed');
@@ -552,10 +598,12 @@ function scan_(d, req) {
   }
 
   const now = nowStr_();
-  if (dock) sh.getRange(hit.row, T.DOCK + 1).setValue(dock);
-  sh.getRange(hit.row, T.STATUS + 1).setValue(act.to);
-  sh.getRange(hit.row, T.UPDATED + 1).setValue(now);
-  sh.getRange(hit.row, act.col + 1).setValue(now);
+  const rowVals = hit.v.slice();
+  if (dock) rowVals[T.DOCK] = dock;
+  rowVals[T.STATUS] = act.to;
+  rowVals[T.UPDATED] = now;
+  rowVals[act.col] = now;
+  sh.getRange(hit.row, 1, 1, rowVals.length).setValues([rowVals]);
 
   const by = clean_(req.name, 40, '', false) || req.role;
   log_(t.ticketId, t.noPlat, req.role, act.to, by, act.label + (dock ? ' - Dock ' + dockName_(dock) : ''));
@@ -587,16 +635,16 @@ function seedDemo() {
   setup();
   const today = todayStr_();
   const sample = [
-    ['08:00', 'B 9051 KYA', 'Budi Santoso', 'Karton', 'Gudang A'],
-    ['09:30', 'B 9372 TXC', 'Andi Pratama', 'Palet', 'Gudang B'],
-    ['11:00', 'F 8123 GH', 'Rudi Hartono', 'Drum', 'Gudang C']
+    ['08:00', 'B 9051 KYA', 'Budi Santoso', 'PO-0001', 'Inbound', 'Wingbox'],
+    ['09:30', 'B 9372 TXC', 'Andi Pratama', 'DO-0002', 'Outbound', 'CDD'],
+    ['11:00', 'F 8123 GH', 'Rudi Hartono', 'PO-0003', 'Inbound', '40 Feet Container']
   ];
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
     sample.forEach(function (s) {
       try {
-        addPlan_({ tanggal: today, waktu: s[0], noPlat: s[1], driver: s[2], jenisBarang: s[3], tujuan: s[4] }, { name: 'Seed' });
+        addPlan_({ tanggal: today, waktu: s[0], noPlat: s[1], driver: s[2], noPoDo: s[3], jenisTransaksi: s[4], jenisTruck: s[5] }, { name: 'Seed' });
       } catch (e) { /* sudah ada, lewati */ }
     });
   } finally {

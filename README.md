@@ -176,6 +176,9 @@ Saat `API_URL` sudah terisi, tambahkan `?demo=1` di akhir alamat (misalnya `inde
 
 ## Catatan data
 
+- Admin Plan dan Tickets punya 3 kolom baru di ujung kanan: `Jenis_Transaksi`, `Jenis_Truck`, `No_PoDo`. Sheet lama dilengkapi otomatis (kolom ditambah tanpa menghapus data). Dock memakai 17 slot (12 depan, 5 belakang), sama dengan peta Gudang.
+- Dashboard di-cache server 5 detik agar banyak perangkat yang polling tidak membebani Sheet; cache dibuang otomatis setiap ada perubahan data.
+
 - Edit data langsung di Sheet boleh, tetapi jangan mengubah urutan kolom dan jangan menghapus baris header.
 - Setelah berbulan-bulan, pindahkan baris lama ke sheet arsip (potong baris di atas, biarkan header). Aplikasi tetap cepat karena hanya membaca baris terbaru.
 - Sheet `Tickets` yang sudah ada (12 kolom) otomatis dilengkapi 3 kolom baru saat aplikasi dibuka.

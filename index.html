@@ -1467,7 +1467,7 @@ VIEWS.scan = {
 };
 
 /* ----- Gudang Live (isometrik, digerakkan data ticket) ----- */
-const Live = { frame: null, ready: false };
+const Live = { frame: null, ready: false, html: '' };
 function livePost() {
   const f = Live.frame; if (!f || !Live.ready || !f.contentWindow) return;
   const th = document.documentElement.getAttribute('data-theme') || (matchMedia('(prefers-color-scheme:dark)').matches ? 'dark' : 'light');
@@ -1491,7 +1491,7 @@ VIEWS.live = {
   async mount() {
     Live.ready = false; const f = Live.frame = $('#liveFrame');
     try {
-      if (S.mode === 'gas') { f.srcdoc = await api('gudangHtml'); }
+      if (S.mode === 'gas') { f.srcdoc = Live.html || (Live.html = await api('gudangHtml')); }
       else f.src = 'gudang.html';
     } catch (e) { const m = $('.lv-msg'); if (m) m.textContent = 'Gudang gagal dimuat: ' + e.message; }
   },
