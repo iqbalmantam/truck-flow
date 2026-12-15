@@ -221,8 +221,19 @@ main{padding-top:16px}
 .livewrap{border-radius:18px;overflow:hidden;box-shadow:0 0 0 1px var(--hair),var(--sh1);background:var(--card);position:relative}
 .livewrap iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:var(--card)}
 .livewrap .lv-msg{position:absolute;inset:0;display:grid;place-items:center;color:var(--muted);font-size:14px;padding:24px;text-align:center}
-.dock-sel{margin-top:12px}
-.dock-sel label{display:block;font-size:13px;font-weight:600;margin-bottom:6px;color:var(--muted)}
+.dock-sel{margin-top:16px}
+.dk-l{font-size:13px;font-weight:600;color:var(--muted);margin:14px 0 6px}
+.dock-sel>.dk-l:first-child{margin-top:0}
+.dk-row{display:grid;grid-template-columns:repeat(var(--n,3),1fr);gap:8px}
+.dk-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px}
+.dk-b{min-height:48px;padding:6px 8px;border:2px solid var(--line);border-radius:12px;background:var(--card2);color:var(--tx);font-weight:600;font-size:15px;line-height:1.15;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;text-align:center;transition:border-color .15s,background .15s,color .15s}
+.dk-b small{font-size:12px;font-weight:500;color:var(--muted)}
+.dk-b:hover:not(:disabled){border-color:var(--line2)}
+.dk-b:focus-visible{outline:0;border-color:var(--focus);box-shadow:0 0 0 4px color-mix(in srgb,var(--focus) 28%,transparent)}
+.dk-b[aria-pressed="true"]{background:var(--c);border-color:var(--c);color:#fff}
+.dk-b[aria-pressed="true"] small{color:rgba(255,255,255,.88)}
+.dk-b:disabled{cursor:not-allowed;background:transparent;border-style:dashed;color:var(--muted)}
+.dk-sum{margin-top:10px;font-size:13px;color:var(--tx2);line-height:1.35}
 .panel{background:var(--card);border-radius:var(--r-lg);padding:18px;box-shadow:var(--sh2),0 0 0 1px var(--hair);margin-bottom:16px}
 .panel-h{display:flex;gap:12px;align-items:center;margin-bottom:14px}
 .panel-h h2,.list-h h2{font-family:var(--fd);font-size:28px;line-height:1.05}
@@ -734,8 +745,18 @@ const ROLES = {
               tabs: [['scan', 'Scan', 'scan'], ['monitor', 'Monitor', 'board'], ['live', 'Gudang', 'warehouse']] }
 };
 
-const DOCK_COUNT = 22;
-const dockName = n => (n <= 12 ? 'D' + n : 'B' + (n - 12));
+// Dock = pasangan pintu (satu slot satu truk), nomor slot 1..17. Harus sama dengan DOCK_MAP di Code.gs.
+const DOCK_MAP = [
+  ['depan', 1, '1&2'], ['depan', 1, '3&4'], ['depan', 1, '5&6'], ['depan', 1, '7&8'],
+  ['depan', 2, '9&10'], ['depan', 2, '11&12'], ['depan', 2, '13&14'], ['depan', 2, '15&16'],
+  ['depan', 3, '17&18'], ['depan', 3, '19&20'], ['depan', 3, '21&22'], ['depan', 3, '23&24'],
+  ['belakang', 1, '15&16'], ['belakang', 2, '17&18'], ['belakang', 2, '19&20'], ['belakang', 2, '21&22'], ['belakang', 3, '23&24']
+];   // [lokasi, gate, label]
+const DOCK_COUNT = DOCK_MAP.length;
+const LOC = { depan: 'Loading depan', belakang: 'Loading belakang' };
+const dockInfo = n => { const d = DOCK_MAP[n - 1]; return d ? { n, loc: d[0], gate: d[1], label: d[2] } : null; };
+const dockName = n => { const d = dockInfo(n); return d ? (d.loc === 'depan' ? 'Depan ' : 'Belakang ') + d.label : String(n); };
+const dockFull = n => { const d = dockInfo(n); return d ? `${LOC[d.loc]} · Gate ${d.gate} · ${d.label}` : String(n); };
 const SCAN = {
   start:    { n: 3, color: 'orange', title: 'Start Loading',  verb: 'Mulai bongkar',   from: ST.WAIT,    to: ST.LOADING, icon: 'play',  hint: 'Scan ticket truk yang mulai dibongkar.' },
   finish:   { n: 4, color: 'teal',   title: 'Finish Loading', verb: 'Selesai bongkar', from: ST.LOADING, to: ST.DONE,    icon: 'check', hint: 'Scan ticket truk yang selesai dibongkar.' },
@@ -1118,15 +1139,52 @@ function ticketCard(t) {
     <div class="tk-time">${time}</div></button>`;
 }
 
-function freeDocks() {
-  const used = new Set(S.data.tickets.filter(t => t.dock > 0 && (t.status === ST.LOADING || t.status === ST.DONE)).map(t => t.dock));
-  const out = []; for (let n = 1; n <= DOCK_COUNT; n++) if (!used.has(n)) out.push(n); return out;
+// Dock yang sedang dipakai truk (Sedang/Selesai Bongkar) -> { nomorSlot: noPlat }
+function usedDocks() {
+  const u = {};
+  S.data.tickets.forEach(t => { if (t.dock > 0 && (t.status === ST.LOADING || t.status === ST.DONE)) u[t.dock] = t.noPlat; });
+  return u;
 }
-function dockSelect() {
-  const f = freeDocks(), cur = ($('#dockSel') || {}).value || '';
-  return `<div class="dock-sel"><label for="dockSel">Dock bongkar</label><select class="inp" id="dockSel">
-    <option value="">Otomatis (dock kosong pertama)</option>
-    ${f.map(n => `<option value="${n}" ${String(n) === cur ? 'selected' : ''}>Dock ${dockName(n)}</option>`).join('')}</select></div>`;
+const dockSlots = () => DOCK_MAP.map((_, i) => dockInfo(i + 1));
+
+// Pilihan dock Checker: Lokasi (Otomatis / depan / belakang) -> Gate -> Dock. Tanpa pilihan dock = dock kosong pertama di pilihan itu.
+function dockPicker() {
+  const dk = S.dk || (S.dk = { loc: '', gate: 0, dock: 0 }), used = usedDocks(), slots = dockSlots();
+  if (dk.dock && used[dk.dock]) dk.dock = 0;                       // sudah dipakai truk lain
+  const free = f => slots.filter(d => !used[d.n] && f(d));
+  const btn = (act, v, on, label, sub, off) => `<button type="button" class="dk-b" data-act="${act}" data-v="${v}" aria-pressed="${on}"${off ? ' disabled' : ''}>${label}${sub ? `<small>${sub}</small>` : ''}</button>`;
+  const locs = ['depan', 'belakang'];
+  let html = `<div class="dock-sel" role="group" aria-label="Dock bongkar"><div class="dk-l">Dock bongkar</div><div class="dk-row" style="--n:3">`
+    + btn('dk-loc', '', !dk.loc, 'Otomatis', 'dock kosong pertama')
+    + locs.map(l => { const n = free(d => d.loc === l).length; return btn('dk-loc', l, dk.loc === l, LOC[l], n ? n + ' kosong' : 'penuh', !n); }).join('') + '</div>';
+  let sum = 'Dock kosong pertama dipakai, mulai dari loading depan.';
+  if (dk.loc) {
+    const gates = [...new Set(slots.filter(d => d.loc === dk.loc).map(d => d.gate))];
+    html += `<div class="dk-l">Gate</div><div class="dk-row" style="--n:${gates.length}">`
+      + gates.map(g => { const n = free(d => d.loc === dk.loc && d.gate === g).length; return btn('dk-gate', g, dk.gate === g, 'Gate ' + g, n ? n + ' kosong' : 'penuh', !n); }).join('') + '</div>';
+    sum = `Dock kosong pertama di ${LOC[dk.loc].toLowerCase()} dipakai.`;
+  }
+  if (dk.loc && dk.gate) {
+    html += `<div class="dk-l">Dock</div><div class="dk-grid">`
+      + slots.filter(d => d.loc === dk.loc && d.gate === dk.gate).map(d => btn('dk-dock', d.n, dk.dock === d.n, d.label, used[d.n] ? esc(used[d.n]) : 'kosong', !!used[d.n])).join('') + '</div>';
+    sum = dk.dock ? `Dock ${dockInfo(dk.dock).label}, Gate ${dk.gate}, ${LOC[dk.loc].toLowerCase()}.` : `Dock kosong pertama di Gate ${dk.gate} ${LOC[dk.loc].toLowerCase()} dipakai.`;
+  }
+  return html + `<p class="dk-sum" aria-live="polite">${sum}</p></div>`;
+}
+// Nomor slot untuk dikirim saat Start Loading (0 = server memilih otomatis)
+function pickedDock() {
+  const dk = S.dk || {};
+  if (dk.dock) return dk.dock;
+  if (!dk.loc) return 0;
+  const used = usedDocks();
+  const hit = dockSlots().find(d => !used[d.n] && d.loc === dk.loc && (!dk.gate || d.gate === dk.gate));
+  if (!hit) throw new Error('Tidak ada dock kosong di pilihan ini. Pilih gate atau lokasi lain.');
+  return hit.n;
+}
+function redrawDockPicker(focusSel) {
+  const ds = $('.dock-sel'); if (!ds) return;
+  ds.outerHTML = dockPicker();
+  if (focusSel) { const el = $(focusSel); if (el) el.focus(); }
 }
 
 function scanPanel(type) {
@@ -1139,7 +1197,7 @@ function scanPanel(type) {
         <input class="inp" id="code" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go" placeholder="Scan atau ketik TKT-…">
         <button type="button" class="ibtn" data-act="scan-cam" data-type="${type}" aria-label="Buka kamera untuk scan">${icon('camera')}</button>
       </div>
-      ${type === 'start' ? dockSelect() : ''}
+      ${type === 'start' ? dockPicker() : ''}
       <button type="submit" class="btn btn-${a.color} btn-block" id="scanBtn" style="margin-top:12px">${icon(a.icon)}${a.verb}</button>
     </form>
     <div id="scanResult" aria-live="polite"></div>
@@ -1175,7 +1233,7 @@ async function doScan(type, raw, fromCam) {
   S.busy = true;
   const btn = $('#scanBtn'); if (btn) { btn.disabled = true; }
   try {
-    const dk = type === 'start' && $('#dockSel') ? Number($('#dockSel').value) || 0 : 0;
+    const dk = type === 'start' ? pickedDock() : 0;
     const t = await api('scan', { type, code, dock: dk });
     mergeTicket(t); beep(true);
     showScanResult({ ok: true, t, label: SCAN[type].title }); flash(true, SCAN[type].title, t.noPlat, t.status); refresh();
@@ -1228,7 +1286,7 @@ function openTicket(t, fresh) {
       <div class="pass-plate">${plate(t.noPlat, 'xl')}</div>
       <dl><div><dt>Driver</dt><dd>${esc(t.driver)}</dd></div>${t.jenisTransaksi
         ? `<div><dt>Jenis transaksi</dt><dd>${esc(t.jenisTransaksi)}</dd></div><div><dt>Jenis truck</dt><dd>${esc(t.jenisTruck)}</dd></div><div><dt>No PO/DO</dt><dd>${esc(t.noPoDo)}</dd></div>`
-        : `<div><dt>Jenis barang</dt><dd>${esc(t.jenisBarang)}</dd></div><div><dt>Tujuan</dt><dd>${esc(t.tujuan)}</dd></div>`}${t.dock ? `<div><dt>Dock</dt><dd>${dockName(t.dock)}</dd></div>` : ''}<div><dt>Sumber</dt><dd>${t.planNo !== '' && t.planNo != null ? 'Plan No ' + esc(t.planNo) : 'Manual'}</dd></div></dl>
+        : `<div><dt>Jenis barang</dt><dd>${esc(t.jenisBarang)}</dd></div><div><dt>Tujuan</dt><dd>${esc(t.tujuan)}</dd></div>`}${t.dock ? `<div><dt>Dock</dt><dd>${esc(dockFull(t.dock))}</dd></div>` : ''}<div><dt>Sumber</dt><dd>${t.planNo !== '' && t.planNo != null ? 'Plan No ' + esc(t.planNo) : 'Manual'}</dd></div></dl>
       <div class="perf"></div>
       <div class="bc">${(() => { try { return code128Svg(t.ticketId); } catch (e) { return '<p class="muted">Barcode tidak bisa dibuat. Gunakan kode di bawah.</p>'; } })()}</div>
       <div class="pass-id">${esc(t.ticketId)}</div>
@@ -1398,7 +1456,7 @@ VIEWS.scan = {
   },
   refresh() {
     const a = SCAN[S.scanType];
-    const ds = $('.dock-sel'); if (ds) ds.outerHTML = dockSelect();
+    redrawDockPicker();
     $('#queueBox').innerHTML = queueHTML(a.from, S.scanType === 'start' ? 'Menunggu dibongkar' : 'Sedang dibongkar', S.scanType);
   }
 };
@@ -1613,6 +1671,9 @@ document.addEventListener('click', async e => {
       break;
     }
     case 'scan-type': S.scanType = b.dataset.type; VIEWS.scan.panel(); break;
+    case 'dk-loc': S.dk = { loc: b.dataset.v, gate: 0, dock: 0 }; redrawDockPicker(`.dock-sel [data-act="dk-loc"][data-v="${b.dataset.v}"]`); break;
+    case 'dk-gate': S.dk.gate = Number(b.dataset.v); S.dk.dock = 0; redrawDockPicker(`.dock-sel [data-act="dk-gate"][data-v="${b.dataset.v}"]`); break;
+    case 'dk-dock': S.dk.dock = S.dk.dock === Number(b.dataset.v) ? 0 : Number(b.dataset.v); redrawDockPicker(`.dock-sel [data-act="dk-dock"][data-v="${b.dataset.v}"]`); break;
     case 'scan-cam': openCam(b.dataset.type); break;
     case 'pick-code': { const i = $('#code'); if (i) { i.value = b.dataset.code; i.focus(); window.scrollTo({ top: 0, behavior: 'smooth' }); } break; }
     case 'open-ticket': { const t = S.data.tickets.find(x => x.ticketId === b.dataset.id); if (t) openTicket(t, false); break; }
