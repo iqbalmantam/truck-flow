@@ -722,7 +722,8 @@ html.live-full .livewrap{position:fixed;top:env(safe-area-inset-top);right:env(s
    ===================================================================== */
 const API_URL = 'https://script.google.com/macros/s/AKfycby_4qkNAoXydcPJXqTFEYu1Ku1J7GffiOStDg6TGsZ9oIsa0WDPHXeo5La2TQot25aa_g/exec';
                                // isi dengan URL Web App (…/exec) bila frontend di-host di luar Apps Script
-const POLL_MS = 15000;
+const POLL_MS = 15000;          // tab biasa
+const POLL_FAST_MS = 5000;      // tab Gudang dan Monitor (butuh data terbaru)
 const TZ_OFFSET = '+07:00';    // WIB
 const TRX_TYPES = ['Inbound', 'Outbound'];
 const TRUCK_TYPES = ['Wingbox', 'Big Mama', '40 Feet Container', '20 Feet Container', 'Losbak', 'Tronton', 'Blind Van', 'CDD', 'CDE', 'Mobil Pribadi'];
@@ -1112,6 +1113,7 @@ function setTab(id) {
   document.querySelectorAll('.tab').forEach(b => { if (b.dataset.tab === id) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   const v = VIEWS[id]; $('#view').innerHTML = v.html(); v.mount && v.mount(); refresh();
   window.scrollTo({ top: 0 });
+  if (S.timer) startPoll();                       // jeda polling mengikuti tab baru (cepat di Gudang/Monitor)
 }
 
 function refresh() {
@@ -1600,8 +1602,16 @@ function enter() {
   loadData(); startPoll();
 }
 
-function startPoll() { stopPoll(); S.timer = setInterval(() => { if (document.visibilityState === 'visible' && !S.busy) loadData(); }, POLL_MS); }
-function stopPoll() { clearInterval(S.timer); S.timer = null; }
+function pollDelay() { return S.tab === 'live' || S.tab === 'monitor' ? POLL_FAST_MS : POLL_MS; }
+function startPoll() {
+  stopPoll();
+  const tick = () => {
+    if (document.visibilityState === 'visible' && !S.busy) loadData();
+    S.timer = setTimeout(tick, pollDelay());      // jeda dihitung ulang tiap putaran, mengikuti tab aktif
+  };
+  S.timer = setTimeout(tick, pollDelay());
+}
+function stopPoll() { clearTimeout(S.timer); S.timer = null; }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') loadData(); });
 
 function logout() {
