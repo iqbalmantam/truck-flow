@@ -275,6 +275,8 @@ var pick=function(a){return a[Math.floor(Math.random()*a.length)]};
 var clamp=function(v,a,b){return Math.max(a,Math.min(b,v))};
 var angDiff=function(a,b){var d=a-b;while(d>Math.PI)d-=2*Math.PI;while(d<-Math.PI)d+=2*Math.PI;return d};
 var esc=function(s){return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})};
+// Ringkasan muatan: plan baru = transaksi · truck · PO/DO; data lama = barang → tujuan
+var trip=function(k){return k.jenisTransaksi?[k.jenisTransaksi,k.jenisTruck,k.noPoDo].filter(Boolean).join(' · '):((k.jenisBarang||k.tujuan)?(k.jenisBarang||'')+' → '+(k.tujuan||''):'')};
 var NF=new Intl.NumberFormat('id-ID');
 var pf=function(v,d){return v.toLocaleString('id-ID',{minimumFractionDigits:d,maximumFractionDigits:d})};
 var tfs=new Intl.DateTimeFormat('en-GB',{hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23',timeZone:'Asia/Jakarta'});
@@ -1465,10 +1467,10 @@ function trukRows(){
   var out=[];
   arr.forEach(function(t){
     var k=t.tk, wh=where(t);
-    if(!match([t.label,k.ticketId,k.driver,k.jenisBarang,k.tujuan,wh,stLabel(t)].join(' ')))return;
+    if(!match([t.label,k.ticketId,k.driver,k.jenisBarang,k.tujuan,k.jenisTransaksi,k.jenisTruck,k.noPoDo,wh,stLabel(t)].join(' ')))return;
     var pr=t.phase==='working'?'<div class="prog"><i style="--w:'+Math.round(t.prog*100)+'%"></i></div>':'';
     out.push({k:'t'+t.id,t:t.id,cls:'row'+(t.id===F.sel?' on':''),
-      html:'<span class="bar" style="--c:var(--'+({working:'orange',queued:'green',done:'teal',leaving:'purple'}[t.phase]||'accent')+')"></span><span class="t"><b>'+esc(t.label)+'</b><small>'+esc(wh)+' · '+esc(k.driver)+' · '+esc(k.jenisBarang)+' → '+esc(k.tujuan)+'</small>'+pr+'</span><span class="pill '+stClass(t)+'">'+esc(pillText(t))+'</span>'});
+      html:'<span class="bar" style="--c:var(--'+({working:'orange',queued:'green',done:'teal',leaving:'purple'}[t.phase]||'accent')+')"></span><span class="t"><b>'+esc(t.label)+'</b><small>'+esc(wh)+' · '+esc(k.driver)+' · '+esc(trip(k))+'</small>'+pr+'</span><span class="pill '+stClass(t)+'">'+esc(pillText(t))+'</span>'});
   });
   return out;
 }
@@ -1478,7 +1480,7 @@ function dockRow(out,key,name,t){
   var pill=t?'<span class="pill '+stClass(t)+'">'+(t.phase==='approach'?'Dipesan':stLabel(t))+'</span>':'<span class="pill p-idle">Kosong</span>';
   var pr=t&&t.phase==='working'?'<div class="prog"><i style="--w:'+Math.round(t.prog*100)+'%"></i></div>':'';
   out.push({k:key,t:t?t.id:'',cls:'row'+(t&&t.id===F.sel?' on':''),
-    html:'<span class="bar" style="--c:'+(t?({working:'var(--orange)',done:'var(--teal)'}[t.phase]||'var(--accent)'):'var(--line)')+'"></span><span class="t"><b>'+name+'</b><small>'+(t?esc(t.label)+' · '+esc(k.driver)+' · '+esc(k.jenisBarang):'Siap menerima truk')+'</small>'+pr+'</span>'+pill});
+    html:'<span class="bar" style="--c:'+(t?({working:'var(--orange)',done:'var(--teal)'}[t.phase]||'var(--accent)'):'var(--line)')+'"></span><span class="t"><b>'+name+'</b><small>'+(t?esc(t.label)+' · '+esc(k.driver)+' · '+esc(trip(k)):'Siap menerima truk')+'</small>'+pr+'</span>'+pill});
 }
 function dockRows(){
   var out=[], i;
@@ -1555,7 +1557,7 @@ function shipHTML(){
   });
   return '<div class="shiphead"><span class="plate">'+esc(t.label)+'</span><span class="pill '+stClass(t)+'">'+esc(pillText(t))+'</span>'+
     '<button type="button" class="x" aria-label="Tutup detail"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>'+
-    '<div class="shipmeta"><b>'+esc(where(t))+'</b> · '+esc(k.driver)+' <span>· '+esc(k.jenisBarang)+' → '+esc(k.tujuan)+'</span><span class="mono">'+esc(k.ticketId)+'</span></div>'+
+    '<div class="shipmeta"><b>'+esc(where(t))+'</b> · '+esc(k.driver)+' <span>· '+esc(trip(k))+'</span><span class="mono">'+esc(k.ticketId)+'</span></div>'+
     planLine(k)+
     '<ol class="steps">'+li+'</ol>'+
     '<button type="button" class="open" data-open="'+esc(k.ticketId)+'">Buka ticket</button>';
