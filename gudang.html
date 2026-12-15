@@ -466,11 +466,12 @@ function approachPts(t,b){
   pts.push([bx+sg*6.5,LANE_IN]);
   return pts;
 }
-function corridorFree(f,t,rt,span){
+function corridorFree(f,t,rt,span,fromLot){   // fromLot: start dari slot parkir, truk diam di slot sebelah bukan penghalang
   var L=Math.min(rt.len,span), own=[], i, k, j, a2, d;
   for(d=0; d<=L+.01; d+=1.2) own.push(routePose(rt,d));
   for(i=0;i<f.trucks.length;i++){
     var o=f.trucks[i]; if(o===t||o.gone) continue;
+    if(fromLot&&o.pk&&(o.phase==='parked'||o.phase==='queued')) continue;
     var op=bodyPts(o.x,o.y,o.h), rp=[];
     if(o.phase!=='working'&&o.rt&&(o.phase==='leaving'||o.phase==='approach'||o.phase==='docking'||(o.v||0)>.3)){
       var e1=Math.min(o.rt.len,o.s+13);
@@ -496,7 +497,7 @@ function tryApproach(f,t,b){
   if(f.trucks.some(function(o){return o!==t&&!o.gone&&!o.rear&&(o.phase==='approach'||o.phase==='docking')&&o.sg===sgb})) return false;
   if(sgb===-1&&exitActive(f,t)) return false;
   var rt=mkRoute(sampleRoute(cleanPts(approachPts(t,b)),4.5));
-  if(!corridorFree(f,t,rt,24)) return false;
+  if(!corridorFree(f,t,rt,24,!!t.pk)) return false;
   t.phase='approach'; t.rt=rt; t.s=0; return true;
 }
 function toApproach(t,b){ t.phase='approach'; setRoute(t,approachPts(t,b),4.5,false); }
@@ -635,7 +636,7 @@ function assignDocks(f){
       var busy=f.trucks.some(function(q){return q!==t&&q.rear&&(q.phase==='approach'||q.phase==='docking')});
       if(busy||exitActive(f,t)) return;
       var rt=mkRoute(sampleRoute(cleanPts(rearRoute(t,d.i)),4.5));
-      if(!corridorFree(f,t,rt,24)) return;
+      if(!corridorFree(f,t,rt,24,!!t.pk)) return;
       t.rear=true; t.rb=d.i; t.bay=-1; t.phase='approach'; t.rt=rt; t.s=0; f.rb[d.i]=t; leaveQueue(f,t);
     }
   });
@@ -648,7 +649,7 @@ function processExits(f){
       else if(toLeave(f,t)) f.bays[t.bay]=null;
     }else if(t.pk&&(t.phase==='queued'||t.phase==='parked')){
       var xs=t.x, rt=mkRoute(sampleRoute(cleanPts([[xs,t.y],[xs,35],[GATE_OUT,35],[GATE_OUT,ROAD_Y],[EXIT_X,ROAD_Y]]),4.5));
-      if(exitActive(f,t)||!corridorFree(f,t,rt,26)) return;
+      if(exitActive(f,t)||!corridorFree(f,t,rt,26,true)) return;
       leaveQueue(f,t); t.want=0; t.phase='leaving'; t.rt=rt; t.s=0; t.v=0;
     }else if(!t.pk&&(t.phase==='arriving'||t.phase==='queued')) dropTruck(t);
   });
@@ -673,7 +674,7 @@ function processTransfers(f){
     if(t.gone||t.exit||t.phase!=='queued'||!t.pk||t.pk.kind!=='wait'||!t.tk||t.tk.status!==ST.DONE) return;
     var i=freeStall('done'); if(i<0) return;
     var rt=mkRoute(sampleRoute(cleanPts([[t.x,t.y],[t.x,LANE_IN],[lotX('done',i)+LOT_OFF.done,LANE_IN]]),4.5));
-    if(!corridorFree(f,t,rt,26)) return;
+    if(!corridorFree(f,t,rt,26,true)) return;
     leaveQueue(f,t); t.want=0; lotTake(t,'done',i,1); t.phase='arriving'; t.rt=rt; t.s=0; t.v=0;
   });
 }
