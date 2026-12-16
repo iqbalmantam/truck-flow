@@ -106,7 +106,7 @@ Dock dipilih Checker saat **Start Loading** (pilihan "Otomatis" mengambil dock k
 Tombol **Hapus** di tiap baris plan muncul selama truk belum mulai bongkar. Bila plan sudah punya ticket (status Waiting Bongkar), ticket-nya ikut dibatalkan (status `Dibatalkan`, baris tetap tersimpan di sheet sebagai arsip, nomor ticket tidak dipakai ulang). Setelah Start Loading, plan tidak bisa dihapus.
 
 **Security**
-1. Tab **Ticket** → pilih truk dari daftar plan → **Buat**. Gate pass dengan barcode muncul, tekan **Cetak** (format 80 mm) atau tunjukkan layarnya ke driver.
+1. Tab **Ticket** → pilih truk dari daftar plan → **Buat** → cek data (Security boleh mengubah **Driver**, **Jenis transaksi**, **No PO/DO**; perubahan ikut tersimpan di plan dan tercatat di `Scan_Log`) → **Buat ticket**. Gate pass dengan barcode muncul, tekan **Cetak** (format 80 mm) atau tunjukkan layarnya ke driver.
 2. Truk tidak ada di daftar? Tekan **Truk tidak ada di plan? Buat ticket manual** (form sama dengan Tambah plan Admin). Jika plat ternyata ada di plan hari ini, aplikasi menawarkan "Buat dari plan".
 3. Saat truk keluar: tab **Truck Out** → scan barcode.
 

@@ -513,13 +513,32 @@ function ticketFromPlan_(d, req) {
   const dup = activeTicketByPlat_(tickets, plan.noPlat);
   if (dup) throw new UserError('Truk ' + plan.noPlat + ' masih punya ticket aktif (' + dup.ticketId + ', ' + dup.status + ').');
 
+  // Security boleh mengoreksi Driver, Jenis transaksi, dan No PO/DO; field lain tetap milik Admin
+  const edits = [];
+  [
+    { key: 'driver', col: P.DRIVER, label: 'Driver', read: function () { return clean_(d.driver, 60, 'Driver', true); } },
+    { key: 'jenisTransaksi', col: P.TRX, label: 'Jenis transaksi', read: function () { return oneOf_(d.jenisTransaksi, TRX_TYPES, 'Jenis transaksi'); } },
+    { key: 'noPoDo', col: P.PODO, label: 'No PO/DO', read: function () { return clean_(d.noPoDo, 40, 'No PO/DO', true); } }
+  ].forEach(function (f) {
+    if (d[f.key] === undefined) return;   // tidak dikirim = pakai isi plan
+    const val = f.read();
+    if (val === plan[f.key]) return;
+    edits.push({ col: f.col, value: val, label: f.label, note: f.label + ': ' + (plan[f.key] || '-') + ' → ' + val });
+    plan[f.key] = val;
+  });
+
+  const by = clean_(req.name, 40, '', false) || 'Security';
   const ticket = createTicket_({
     planNo: plan.no, tanggal: plan.tanggal, noPlat: plan.noPlat, driver: plan.driver,
     jenisBarang: plan.jenisBarang, tujuan: plan.tujuan, notes: 'Dari Admin Plan',
     jenisTransaksi: plan.jenisTransaksi, jenisTruck: plan.jenisTruck, noPoDo: plan.noPoDo, customer: plan.customer
-  }, clean_(req.name, 40, '', false) || 'Security', tickets);
+  }, by, tickets);
 
-  sheet_(SHEETS.PLAN).getRange(hit.row, P.STATUS + 1).setValue('Ticketed');
+  const psh = sheet_(SHEETS.PLAN);
+  edits.forEach(function (e) { psh.getRange(hit.row, e.col + 1).setValue(e.value); });
+  psh.getRange(hit.row, P.STATUS + 1).setValue('Ticketed');
+  if (edits.length) log_(ticket.ticketId, ticket.noPlat, 'security', ST.WAIT, by, 'Plan #' + plan.no + ' diubah Security. ' + edits.map(function (e) { return e.note; }).join('; '));
+  ticket.diubah = edits.map(function (e) { return e.label; });
   return ticket;
 }
 

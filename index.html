@@ -181,6 +181,7 @@ h1,h2,h3,p{margin:0}
 select.inp,select.inp:hover,select.inp:focus{appearance:none;-webkit-appearance:none;padding-right:44px;cursor:pointer;background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(135deg,var(--muted) 50%,transparent 50%);background-position:calc(100% - 23px) 52%,calc(100% - 17px) 52%;background-size:6px 6px,6px 6px;background-repeat:no-repeat}
 select.inp:invalid{color:var(--muted)}
 select.inp option{color:var(--tx)}
+.inp:disabled{background:transparent;border-style:dashed;color:var(--muted);cursor:not-allowed}
 .err{background:var(--red-t);color:var(--red-x);border-radius:12px;padding:10px 12px;font-size:14px;margin-bottom:12px;font-weight:500}
 
 /* ---------- buttons ---------- */
@@ -943,10 +944,16 @@ const Demo = (() => {
       const p = db.plans.find(x => x.no === Number(d.no)); if (!p) fail('Plan tidak ditemukan.');
       if (p.statusPlan === 'Cancelled') fail('Plan ini sudah dibatalkan Admin.');
       if (p.statusPlan === 'Ticketed') fail('Ticket untuk plan ini sudah dibuat.');
+      const edit = {};
+      if (d.driver !== undefined) edit.driver = clean(d.driver, 60, 'Driver', 1);
+      if (d.jenisTransaksi !== undefined) edit.jenisTransaksi = oneOf(d.jenisTransaksi, TRX_TYPES, 'Jenis transaksi');
+      if (d.noPoDo !== undefined) edit.noPoDo = clean(d.noPoDo, 40, 'No PO/DO', 1);
+      const diubah = Object.keys(edit).filter(k => edit[k] !== p[k]);
+      const v = { ...p, ...edit };
       const dup = active(p.noPlat);
       if (dup) fail('Truk ' + p.noPlat + ' masih punya ticket aktif (' + dup.ticketId + ', ' + dup.status + ').');
-      const t = mkTicket({ planNo: p.no, tanggal: p.tanggal, noPlat: p.noPlat, driver: p.driver, customer: p.customer, jenisBarang: p.jenisBarang, tujuan: p.tujuan, noPoDo: p.noPoDo, jenisTransaksi: p.jenisTransaksi, jenisTruck: p.jenisTruck, notes: 'Dari Admin Plan' }, r.name || 'Security');
-      p.statusPlan = 'Ticketed'; save(); return t;
+      const t = mkTicket({ planNo: p.no, tanggal: p.tanggal, noPlat: p.noPlat, driver: v.driver, customer: p.customer, jenisBarang: p.jenisBarang, tujuan: p.tujuan, noPoDo: v.noPoDo, jenisTransaksi: v.jenisTransaksi, jenisTruck: p.jenisTruck, notes: 'Dari Admin Plan' }, r.name || 'Security');
+      Object.assign(p, edit); p.statusPlan = 'Ticketed'; save(); return { ...t, diubah };
     },
     ticketManual(d, r) {
       const noPlat = checkPlat(d.noPlat);
@@ -1399,7 +1406,7 @@ VIEWS.plan = {
 VIEWS.ticket = {
   html: () => `
     <section class="panel" style="--c:var(--green);--cx:var(--green-x)" aria-labelledby="tk-t">
-      <div class="panel-h"><span class="step-num">2</span><div><h2 id="tk-t">Create ticket</h2><p>Pilih truk dari Admin Plan. Tidak ada di daftar? Buat manual.</p></div></div>
+      <div class="panel-h"><span class="step-num">2</span><div><h2 id="tk-t">Create ticket</h2><p>Pilih truk dari Admin Plan, cek datanya, lalu buat ticket. Tidak ada di daftar? Buat manual.</p></div></div>
       <div class="search">${icon('search')}<input class="inp" id="planFilter" type="search" placeholder="Cari no plat, driver, customer, PO/DO" aria-label="Cari plan" autocomplete="off"></div>
       <div id="pendingPlans"></div>
       <button type="button" class="btn btn-ghost btn-block" data-act="open-manual" style="margin-top:12px">${icon('plus')}Truk tidak ada di plan? Buat ticket manual</button>
@@ -1651,13 +1658,8 @@ document.addEventListener('click', async e => {
       break;
     }
     case 'mk-ticket': {
-      if (S.busy) break; S.busy = true; b.disabled = true;
-      try {
-        const t = await api('ticketFromPlan', { no: Number(b.dataset.no) });
-        mergeTicket(t); refresh(); openTicket(t, true); beep(true); loadData();
-        if ($('#dlgPlan').open) $('#dlgPlan').close();
-      } catch (ex) { toast(ex.message, true); beep(false); loadData(); }
-      finally { S.busy = false; b.disabled = false; }
+      const p = S.data.plans.find(x => x.no === Number(b.dataset.no));
+      if (p) openPlanForm(false, p);
       break;
     }
     case 'scan-type': S.scanType = b.dataset.type; VIEWS.scan.panel(); break;
@@ -1690,10 +1692,12 @@ document.addEventListener('blur', e => {
 }, true);
 $('#dlgCam').addEventListener('close', () => { if (cam) closeCam(); });
 
-/* Satu form untuk Admin (Tambah plan) dan Security (ticket manual) supaya isinya selalu sama */
-let manualMode = false;
-function openPlanForm(manual) {
-  manualMode = manual;
+/* Satu form untuk Admin (Tambah plan), Security (ticket manual), dan Security (ticket dari plan) supaya isinya selalu sama.
+   fromPlan: hanya Driver, Jenis transaksi, dan No PO/DO yang boleh diubah. */
+let manualMode = false, fromPlan = null;
+const planBtnText = () => fromPlan || manualMode ? 'Buat ticket' : 'Simpan plan';
+function openPlanForm(manual, plan) {
+  manualMode = manual; fromPlan = plan || null;
   const now = new Date(nowMs() + 7 * 3600e3).toISOString();   // WIB
   $('#formPlan').reset();
   $('#planErr').hidden = true; $('#manualHint').hidden = true;
@@ -1705,10 +1709,20 @@ function openPlanForm(manual) {
     $(id).innerHTML = `<option value="" disabled selected>${ph}</option>` + list.map(v => `<option>${esc(v)}</option>`).join('');
   });
   $('#dlCust').innerHTML = [...new Set([...S.data.plans, ...S.data.tickets].map(x => x.customer).filter(Boolean))].map(v => `<option value="${esc(v)}">`).join('');
-  $('#dlgPlanT').textContent = manual ? 'Buat ticket manual' : 'Tambah appointment';
+  $('#pf-plat').disabled = $('#pf-cust').disabled = $('#pf-truck').disabled = !!plan;
+  if (plan) {
+    $('#pf-date').disabled = $('#pf-time').disabled = true;
+    [['date', plan.tanggal], ['time', plan.waktu], ['plat', plan.noPlat], ['driver', plan.driver], ['cust', plan.customer], ['po', plan.noPoDo], ['trx', plan.jenisTransaksi], ['truck', plan.jenisTruck]]
+      .forEach(([id, v]) => { $('#pf-' + id).value = v || ''; });
+    dateHint();
+    $('#manualHint').innerHTML = '<span>Cek data dari Admin. Yang bisa diubah: Driver, Jenis transaksi, No PO/DO.</span>';
+    $('#manualHint').hidden = false;
+  }
+  $('#dlgPlanT').textContent = plan ? 'Buat ticket dari plan' : manual ? 'Buat ticket manual' : 'Tambah appointment';
   const btn = $('#planSubmit');
-  btn.className = 'btn ' + (manual ? 'btn-green' : 'btn-blue'); btn.textContent = manual ? 'Buat ticket' : 'Simpan plan';
-  $('#dlgPlan').showModal();
+  btn.disabled = false;
+  btn.className = 'btn ' + (plan || manual ? 'btn-green' : 'btn-blue'); btn.textContent = planBtnText();
+  if (!$('#dlgPlan').open) $('#dlgPlan').showModal();
 }
 // Ingatkan bila truk yang diketik ternyata sudah ada di plan hari ini
 function manualHint() {
@@ -1721,6 +1735,7 @@ function manualHint() {
 const OLD_BACKEND = 'Backend Apps Script belum diperbarui. Pasang Code.gs terbaru lalu deploy versi baru.';
 
 async function submitPlan() {
+  if (fromPlan) return submitFromPlan();
   const err = $('#planErr'), btn = $('#planSubmit'), manual = manualMode;
   const payload = { tanggal: $('#pf-date').value, waktu: $('#pf-time').value, noPlat: $('#pf-plat').value, driver: $('#pf-driver').value, customer: $('#pf-cust').value, noPoDo: $('#pf-po').value, jenisTransaksi: $('#pf-trx').value, jenisTruck: $('#pf-truck').value };
   const need = [['pf-date', 'Tanggal', payload.tanggal], ['pf-time', 'Waktu', payload.waktu], ['pf-plat', 'No plat', payload.noPlat.trim()], ['pf-driver', 'Driver', payload.driver.trim()],
@@ -1741,6 +1756,28 @@ async function submitPlan() {
     if (manual) beep(false);
   }
   finally { btn.disabled = false; btn.textContent = manual ? 'Buat ticket' : 'Simpan plan'; S.busy = false; }
+}
+
+async function submitFromPlan() {
+  const err = $('#planErr'), btn = $('#planSubmit'), plan = fromPlan;
+  const payload = { no: plan.no, driver: $('#pf-driver').value.trim(), jenisTransaksi: $('#pf-trx').value, noPoDo: $('#pf-po').value.trim() };
+  const need = [['pf-driver', 'Driver', payload.driver], ['pf-po', 'No PO/DO', payload.noPoDo], ['pf-trx', 'Jenis transaksi', payload.jenisTransaksi]];
+  need.forEach(([id, , v]) => $('#' + id).setAttribute('aria-invalid', v ? 'false' : 'true'));
+  const miss = need.filter(n => !n[2]);
+  if (miss.length) { err.textContent = 'Lengkapi: ' + miss.map(n => n[1]).join(', ') + '.'; err.hidden = false; $('#' + miss[0][0]).focus(); return; }
+  const changed = ['driver', 'jenisTransaksi', 'noPoDo'].some(k => payload[k] !== (plan[k] || ''));
+  err.hidden = true; btn.disabled = true; btn.innerHTML = '<span class="spin"></span>Menyimpan…'; S.busy = true;
+  try {
+    const t = await api('ticketFromPlan', payload);
+    $('#dlgPlan').close();
+    Object.assign(plan, { driver: t.driver, jenisTransaksi: t.jenisTransaksi, noPoDo: t.noPoDo });
+    mergeTicket(t); refresh(); openTicket(t, true); beep(true);
+    if (changed && t.diubah === undefined) toast('Perubahan belum tersimpan. ' + OLD_BACKEND, true);
+    loadData();
+  } catch (ex) {
+    err.textContent = ex.message; err.hidden = false; beep(false); loadData();
+  }
+  finally { btn.disabled = false; btn.textContent = planBtnText(); S.busy = false; }
 }
 
 /* =====================================================================
