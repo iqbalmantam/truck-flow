@@ -276,7 +276,7 @@ var clamp=function(v,a,b){return Math.max(a,Math.min(b,v))};
 var angDiff=function(a,b){var d=a-b;while(d>Math.PI)d-=2*Math.PI;while(d<-Math.PI)d+=2*Math.PI;return d};
 var esc=function(s){return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})};
 // Ringkasan muatan: plan baru = transaksi · truck · PO/DO; data lama = barang → tujuan
-var trip=function(k){return k.jenisTransaksi?[k.jenisTransaksi,k.jenisTruck,k.noPoDo].filter(Boolean).join(' · '):((k.jenisBarang||k.tujuan)?(k.jenisBarang||'')+' → '+(k.tujuan||''):'')};
+var trip=function(k){return k.jenisTransaksi?[k.customer,k.jenisTransaksi,k.jenisTruck,k.noPoDo].filter(Boolean).join(' · '):((k.jenisBarang||k.tujuan)?(k.jenisBarang||'')+' → '+(k.tujuan||''):'')};
 var NF=new Intl.NumberFormat('id-ID');
 var pf=function(v,d){return v.toLocaleString('id-ID',{minimumFractionDigits:d,maximumFractionDigits:d})};
 var tfs=new Intl.DateTimeFormat('en-GB',{hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23',timeZone:'Asia/Jakarta'});
@@ -1574,7 +1574,7 @@ function trukRows(){
   var out=[];
   arr.forEach(function(t){
     var k=t.tk, wh=where(t);
-    if(!match([t.label,k.ticketId,k.driver,k.jenisBarang,k.tujuan,k.jenisTransaksi,k.jenisTruck,k.noPoDo,wh,stLabel(t)].join(' ')))return;
+    if(!match([t.label,k.ticketId,k.driver,k.customer,k.jenisBarang,k.tujuan,k.jenisTransaksi,k.jenisTruck,k.noPoDo,wh,stLabel(t)].join(' ')))return;
     var pr=t.phase==='working'?'<div class="prog"><i style="--w:'+Math.round(t.prog*100)+'%"></i></div>':'';
     out.push({k:'t'+t.id,t:t.id,cls:'row'+(t.id===F.sel?' on':''),
       html:'<span class="bar" style="--c:var(--'+({working:'orange',queued:'green',done:'teal',parked:'teal',leaving:'purple'}[t.phase]||'accent')+')"></span><span class="t"><b>'+esc(t.label)+'</b><small>'+esc(wh)+' · '+esc(k.driver)+' · '+esc(trip(k))+'</small>'+pr+'</span><span class="pill '+stClass(t)+'">'+esc(pillText(t))+'</span>'});

@@ -467,9 +467,10 @@ body{background:var(--bg)}
 }
 
 /* daftar plan: satu baris untuk tiap truk */
-.row.plan{grid-template-columns:auto 1fr auto;grid-template-areas:"time plate act" "info info status";gap:2px 12px;padding:12px 8px}
+.row.plan{grid-template-columns:auto 1fr auto;grid-template-areas:"time plate act" "cust cust status" "info info status";gap:2px 12px;padding:12px 8px}
 .row.plan .c-time{grid-area:time;font-size:22px}
 .row.plan .c-plate{grid-area:plate;justify-self:start}
+.row.plan .c-cust{grid-area:cust;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .row.plan .c-info{grid-area:info;display:flex;gap:6px;min-width:0;white-space:nowrap}
 .row.plan .c-info strong{display:inline;flex:none;max-width:55%;overflow:hidden;text-overflow:ellipsis}
 .row.plan .c-info span{overflow:hidden;text-overflow:ellipsis}
@@ -498,7 +499,7 @@ body{background:var(--bg)}
 .col:not(:has(.tk)) h2{margin:8px 4px 4px}
 .col:not(:has(.tk)) .none{padding:0 4px 8px;font-size:13.5px}
 @media(min-width:700px){
-  .row.plan{grid-template-columns:72px 170px minmax(0,1fr) auto auto;grid-template-areas:"time plate info status act";gap:12px 16px}
+  .row.plan{grid-template-columns:72px 170px minmax(0,.7fr) minmax(0,1fr) auto auto;grid-template-areas:"time plate cust info status act";gap:12px 16px}
 }
 
 /* tanggal: tampil jelas, tidak tergantung locale browser */
@@ -673,12 +674,14 @@ html.live-full .livewrap{position:fixed;top:env(safe-area-inset-top);right:env(s
   <div class="dlg-h"><h2 id="dlgPlanT">Tambah appointment</h2><button class="ibtn" data-act="close" aria-label="Tutup"><svg class="ic"><use href="#i-x"/></svg></button></div>
   <form id="formPlan" class="dlg-b" novalidate>
     <div class="err" id="planErr" role="alert" hidden></div>
+    <div class="hint" id="manualHint" hidden></div>
     <div class="two">
       <label class="field"><span>Tanggal</span><input class="inp" type="date" id="pf-date" required><small class="dhint" id="pfDateTxt"></small></label>
       <label class="field"><span>Waktu</span><input class="inp" type="time" id="pf-time" required></label>
     </div>
     <label class="field"><span>No plat</span><input class="inp mono" id="pf-plat" required autocomplete="off" autocapitalize="characters" placeholder="B 1234 ABC" maxlength="14"></label>
     <label class="field"><span>Driver</span><input class="inp" id="pf-driver" required autocomplete="off" maxlength="60" placeholder="Nama driver"></label>
+    <label class="field"><span>Customer</span><input class="inp" id="pf-cust" required autocomplete="off" maxlength="60" placeholder="Nama customer" list="dlCust"><datalist id="dlCust"></datalist></label>
     <label class="field"><span>No PO/DO</span><input class="inp mono" id="pf-po" required autocomplete="off" maxlength="40" placeholder="Nomor PO atau DO"></label>
     <label class="field"><span>Jenis transaksi</span><select class="inp" id="pf-trx" required></select></label>
     <label class="field"><span>Jenis truck</span><select class="inp" id="pf-truck" required></select></label>
@@ -728,7 +731,7 @@ const TZ_OFFSET = '+07:00';    // WIB
 const TRX_TYPES = ['Inbound', 'Outbound'];
 const TRUCK_TYPES = ['Wingbox', 'Big Mama', '40 Feet Container', '20 Feet Container', 'Losbak', 'Tronton', 'Blind Van', 'CDD', 'CDE', 'Mobil Pribadi'];
 // Ringkasan muatan: plan baru memakai transaksi/truck/PO-DO, data lama tetap tampil barang → tujuan
-const tripInfo = x => x.jenisTransaksi ? [x.jenisTransaksi, x.jenisTruck, x.noPoDo].filter(Boolean).join(' · ')
+const tripInfo = x => x.jenisTransaksi ? [x.customer, x.jenisTransaksi, x.jenisTruck, x.noPoDo].filter(Boolean).join(' · ')
   : (x.jenisBarang || x.tujuan ? (x.jenisBarang || '') + ' → ' + (x.tujuan || '') : '');
 const ST = { WAIT: 'Waiting Bongkar', LOADING: 'Sedang Bongkar', DONE: 'Selesai Bongkar', OUT: 'Truck Keluar', VOID: 'Dibatalkan' };
 
@@ -771,6 +774,7 @@ const SCAN = {
 
 /* ---------- util ---------- */
 const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const icon = (n, c = '') => `<svg class="ic ${c}" aria-hidden="true"><use href="#i-${n}"/></svg>`;
 const normPlat = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -866,9 +870,9 @@ const Demo = (() => {
   const seed = () => {
     const d = todayStr();
     return { plans: [
-      { no: 1, tanggal: d, waktu: '08:00', noPlat: 'B 9051 KYA', driver: 'Budi Santoso', noPoDo: 'PO-0001', jenisTransaksi: 'Inbound', jenisTruck: 'Wingbox', statusPlan: 'Planned' },
-      { no: 2, tanggal: d, waktu: '09:30', noPlat: 'B 9372 TXC', driver: 'Andi Pratama', noPoDo: 'DO-0002', jenisTransaksi: 'Outbound', jenisTruck: 'CDD', statusPlan: 'Planned' },
-      { no: 3, tanggal: d, waktu: '11:00', noPlat: 'F 8123 GH', driver: 'Rudi Hartono', noPoDo: 'PO-0003', jenisTransaksi: 'Inbound', jenisTruck: '40 Feet Container', statusPlan: 'Planned' }
+      { no: 1, tanggal: d, waktu: '08:00', noPlat: 'B 9051 KYA', driver: 'Budi Santoso', customer: 'PT Sinar Abadi', noPoDo: 'PO-0001', jenisTransaksi: 'Inbound', jenisTruck: 'Wingbox', statusPlan: 'Planned' },
+      { no: 2, tanggal: d, waktu: '09:30', noPlat: 'B 9372 TXC', driver: 'Andi Pratama', customer: 'PT Maju Jaya', noPoDo: 'DO-0002', jenisTransaksi: 'Outbound', jenisTruck: 'CDD', statusPlan: 'Planned' },
+      { no: 3, tanggal: d, waktu: '11:00', noPlat: 'F 8123 GH', driver: 'Rudi Hartono', customer: 'CV Berkah', noPoDo: 'PO-0003', jenisTransaksi: 'Inbound', jenisTruck: '40 Feet Container', statusPlan: 'Planned' }
     ], tickets: [] };
   };
   let db; try { db = JSON.parse(store.get(KEY, 'null')); } catch (e) { db = null; }
@@ -899,7 +903,7 @@ const Demo = (() => {
   };
   const mkTicket = (d, by) => {
     const now = nowStr();
-    const t = { ticketId: nextId(), planNo: d.planNo, tanggal: d.tanggal, noPlat: d.noPlat, driver: d.driver, jenisBarang: d.jenisBarang,
+    const t = { ticketId: nextId(), planNo: d.planNo, tanggal: d.tanggal, noPlat: d.noPlat, driver: d.driver, customer: d.customer || '', jenisBarang: d.jenisBarang,
       tujuan: d.tujuan, noPoDo: d.noPoDo || '', jenisTransaksi: d.jenisTransaksi || '', jenisTruck: d.jenisTruck || '', status: ST.WAIT, createdBy: by, createdAt: now, updatedAt: now, notes: d.notes, startAt: '', finishAt: '', outAt: '', dock: 0 };
     db.tickets.push(t); return t;
   };
@@ -912,7 +916,7 @@ const Demo = (() => {
     }),
     addPlan(d, r) {
       const p = { tanggal: d.tanggal, waktu: d.waktu, noPlat: checkPlat(d.noPlat), driver: clean(d.driver, 60, 'Driver', 1),
-        noPoDo: clean(d.noPoDo, 40, 'No PO/DO', 1), jenisTransaksi: oneOf(d.jenisTransaksi, TRX_TYPES, 'Jenis transaksi'),
+        customer: clean(d.customer, 60, 'Customer', 1), noPoDo: clean(d.noPoDo, 40, 'No PO/DO', 1), jenisTransaksi: oneOf(d.jenisTransaksi, TRX_TYPES, 'Jenis transaksi'),
         jenisTruck: oneOf(d.jenisTruck, TRUCK_TYPES, 'Jenis truck'), jenisBarang: '', tujuan: '' };
       if (!/^\d{4}-\d{2}-\d{2}$/.test(p.tanggal || '')) fail('Tanggal tidak valid.');
       if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(p.waktu || '')) fail('Waktu tidak valid (format HH:mm).');
@@ -941,13 +945,14 @@ const Demo = (() => {
       if (p.statusPlan === 'Ticketed') fail('Ticket untuk plan ini sudah dibuat.');
       const dup = active(p.noPlat);
       if (dup) fail('Truk ' + p.noPlat + ' masih punya ticket aktif (' + dup.ticketId + ', ' + dup.status + ').');
-      const t = mkTicket({ planNo: p.no, tanggal: p.tanggal, noPlat: p.noPlat, driver: p.driver, jenisBarang: p.jenisBarang, tujuan: p.tujuan, noPoDo: p.noPoDo, jenisTransaksi: p.jenisTransaksi, jenisTruck: p.jenisTruck, notes: 'Dari Admin Plan' }, r.name || 'Security');
+      const t = mkTicket({ planNo: p.no, tanggal: p.tanggal, noPlat: p.noPlat, driver: p.driver, customer: p.customer, jenisBarang: p.jenisBarang, tujuan: p.tujuan, noPoDo: p.noPoDo, jenisTransaksi: p.jenisTransaksi, jenisTruck: p.jenisTruck, notes: 'Dari Admin Plan' }, r.name || 'Security');
       p.statusPlan = 'Ticketed'; save(); return t;
     },
     ticketManual(d, r) {
       const noPlat = checkPlat(d.noPlat);
-      const x = { planNo: '', tanggal: todayStr(), noPlat, driver: clean(d.driver, 60, 'Driver', 1), jenisBarang: clean(d.jenisBarang, 60, 'Jenis barang', 1),
-        tujuan: clean(d.tujuan, 60, 'Tujuan', 1), notes: 'Dibuat manual (tidak ada di plan)' };
+      const x = { planNo: '', tanggal: todayStr(), noPlat, driver: clean(d.driver, 60, 'Driver', 1), customer: clean(d.customer, 60, 'Customer', 1),
+        noPoDo: clean(d.noPoDo, 40, 'No PO/DO', 1), jenisTransaksi: oneOf(d.jenisTransaksi, TRX_TYPES, 'Jenis transaksi'),
+        jenisTruck: oneOf(d.jenisTruck, TRUCK_TYPES, 'Jenis truck'), jenisBarang: '', tujuan: '', notes: 'Dibuat manual (tidak ada di plan)' };
       if (db.plans.find(p => p.statusPlan === 'Planned' && p.tanggal === x.tanggal && normPlat(p.noPlat) === normPlat(noPlat)))
         fail(noPlat + ' ada di Admin Plan hari ini. Buat ticket dari daftar plan.');
       const dup = active(noPlat);
@@ -1291,7 +1296,7 @@ function openTicket(t, fresh) {
       <div class="pass-band"></div>
       <div class="pass-top"><b>Gate pass TRCM</b><small>${esc(String(t.createdAt).slice(0, 16))}</small></div>
       <div class="pass-plate">${plate(t.noPlat, 'xl')}</div>
-      <dl><div><dt>Driver</dt><dd>${esc(t.driver)}</dd></div>${t.jenisTransaksi
+      <dl><div><dt>Driver</dt><dd>${esc(t.driver)}</dd></div>${t.customer ? `<div><dt>Customer</dt><dd>${esc(t.customer)}</dd></div>` : ''}${t.jenisTransaksi
         ? `<div><dt>Jenis transaksi</dt><dd>${esc(t.jenisTransaksi)}</dd></div><div><dt>Jenis truck</dt><dd>${esc(t.jenisTruck)}</dd></div><div><dt>No PO/DO</dt><dd>${esc(t.noPoDo)}</dd></div>`
         : `<div><dt>Jenis barang</dt><dd>${esc(t.jenisBarang)}</dd></div><div><dt>Tujuan</dt><dd>${esc(t.tujuan)}</dd></div>`}${t.dock ? `<div><dt>Dock</dt><dd>${esc(dockFull(t.dock))}</dd></div>` : ''}<div><dt>Sumber</dt><dd>${t.planNo !== '' && t.planNo != null ? 'Plan No ' + esc(t.planNo) : 'Manual'}</dd></div></dl>
       <div class="perf"></div>
@@ -1383,7 +1388,8 @@ VIEWS.plan = {
       const act = canDelete ? `<button class="btn btn-danger-ghost btn-sm" data-act="delete-plan" data-no="${p.no}" aria-label="Hapus plan ${esc(p.noPlat)}">Hapus</button>` : '';
       return `<article class="row plan ${p.statusPlan === 'Cancelled' ? 'cancelled' : ''}">
         <div class="c-time">${esc(p.waktu)}</div><div class="c-plate">${plate(p.noPlat)}</div>
-        <div class="c-info"><strong>${esc(p.driver)}</strong><span>${esc(tripInfo(p))}</span></div>
+        <div class="c-cust" title="Customer">${esc(p.customer || '-')}</div>
+        <div class="c-info"><strong>${esc(p.driver)}</strong><span>${esc(tripInfo({ ...p, customer: '' }))}</span></div>
         <div class="c-status">${st}</div><div class="c-act">${act}</div></article>`;
     }).join('') : `<div class="empty">${icon('calendar')}<b>Belum ada plan untuk ${esc(fmtDateLong(d))}</b><span>Tambahkan truk yang dijadwalkan datang pada hari itu dengan tombol Tambah plan di atas.</span></div>`;
   }
@@ -1394,45 +1400,22 @@ VIEWS.ticket = {
   html: () => `
     <section class="panel" style="--c:var(--green);--cx:var(--green-x)" aria-labelledby="tk-t">
       <div class="panel-h"><span class="step-num">2</span><div><h2 id="tk-t">Create ticket</h2><p>Pilih truk dari Admin Plan. Tidak ada di daftar? Buat manual.</p></div></div>
-      <div class="search">${icon('search')}<input class="inp" id="planFilter" type="search" placeholder="Cari no plat, driver, atau PO/DO" aria-label="Cari plan" autocomplete="off"></div>
+      <div class="search">${icon('search')}<input class="inp" id="planFilter" type="search" placeholder="Cari no plat, driver, customer, PO/DO" aria-label="Cari plan" autocomplete="off"></div>
       <div id="pendingPlans"></div>
-      <details class="fold" id="manualFold">
-        <summary>${icon('right', 'chev')}Truk tidak ada di plan? Buat ticket manual</summary>
-        <form id="formManual" data-form="manual" novalidate style="padding-top:8px">
-          <div class="err" id="manualErr" role="alert" hidden></div>
-          <div class="hint" id="manualHint" hidden></div>
-          <label class="field"><span>No plat</span><input class="inp mono" id="mf-plat" required autocomplete="off" autocapitalize="characters" placeholder="B 1234 ABC" maxlength="14"></label>
-          <label class="field"><span>Driver</span><input class="inp" id="mf-driver" required autocomplete="off" maxlength="60" placeholder="Nama driver"></label>
-          <div class="two">
-            <label class="field"><span>Jenis barang</span><input class="inp" id="mf-goods" required autocomplete="off" maxlength="60" list="dlGoods"></label>
-            <label class="field"><span>Tujuan</span><input class="inp" id="mf-dest" required autocomplete="off" maxlength="60" list="dlDest"></label><datalist id="dlGoods"></datalist><datalist id="dlDest"></datalist>
-          </div>
-          <button class="btn btn-green btn-block" type="submit" id="manualBtn">${icon('ticket')}Buat ticket</button>
-        </form>
-      </details>
+      <button type="button" class="btn btn-ghost btn-block" data-act="open-manual" style="margin-top:12px">${icon('plus')}Truk tidak ada di plan? Buat ticket manual</button>
     </section>`,
   mount() {
     $('#planFilter').addEventListener('input', e => { S.filter = e.target.value; VIEWS.ticket.refresh(); });
-    $('#mf-plat').addEventListener('input', VIEWS.ticket.hint);
-  },
-  hint() {
-    const el = $('#manualHint'), n = normPlat($('#mf-plat').value);
-    const p = n.length >= 3 && S.data.plans.find(x => x.statusPlan === 'Planned' && x.tanggal === S.data.today && normPlat(x.noPlat) === n);
-    if (p) { el.hidden = false; el.innerHTML = `<span>${esc(p.noPlat)} ada di Admin Plan hari ini.</span><button type="button" class="btn btn-sm btn-green" data-act="mk-ticket" data-no="${p.no}">Buat dari plan</button>`; }
-    else el.hidden = true;
   },
   refresh() {
     const f = normPlat(S.filter), q = S.filter.trim().toLowerCase();
     const L = S.data.plans.filter(p => p.statusPlan === 'Planned' && p.tanggal <= S.data.today)
-      .filter(p => !q || normPlat(p.noPlat).includes(f) && f || p.driver.toLowerCase().includes(q) || (p.noPoDo || '').toLowerCase().includes(q))
+      .filter(p => !q || normPlat(p.noPlat).includes(f) && f || p.driver.toLowerCase().includes(q) || (p.noPoDo || '').toLowerCase().includes(q) || (p.customer || '').toLowerCase().includes(q))
       .sort((a, b) => (a.tanggal + a.waktu).localeCompare(b.tanggal + b.waktu));
     $('#pendingPlans').innerHTML = L.length ? L.map(p => `<div class="q-item">
         <div class="q-i">${plate(p.noPlat)}<small>${p.tanggal !== S.data.today ? esc(p.tanggal) + ' · ' : ''}${esc(p.waktu)} · ${esc(p.driver)} · ${esc(tripInfo(p))}</small></div>
         <button class="btn btn-green btn-sm" data-act="mk-ticket" data-no="${p.no}">${icon('ticket')}Buat</button></div>`).join('')
       : `<div class="empty">${icon('check')}${S.filter ? '<b>Tidak ada plan yang cocok</b><span>Periksa ejaan no plat atau nama driver.</span>' : '<b>Semua plan sudah punya ticket</b><span>Truk datang tanpa plan? Buat ticket manual di bawah.</span>'}</div>`;
-    const uniq = k => [...new Set(S.data.tickets.map(t => t[k]).filter(Boolean))].map(v => `<option value="${esc(v)}">`).join('');
-    const g = $('#dlGoods'), d = $('#dlDest'); if (g) g.innerHTML = uniq('jenisBarang'); if (d) d.innerHTML = uniq('tujuan');
-    VIEWS.ticket.hint();
   }
 };
 
@@ -1646,14 +1629,8 @@ document.addEventListener('click', async e => {
     case 'close': b.closest('dialog').close(); break;
     case 'close-cam': closeCam(); break;
     case 'print': window.print(); break;
-    case 'open-plan': {
-      $('#planErr').hidden = true; $('#pf-date').value = S.date || S.data.today; dateHint(); $('#pf-time').value = '';
-      ['plat', 'driver', 'po'].forEach(k => $('#pf-' + k).value = '');
-      [['#pf-trx', TRX_TYPES, 'Pilih jenis transaksi'], ['#pf-truck', TRUCK_TYPES, 'Pilih jenis truck']].forEach(([id, list, ph]) => {
-        $(id).innerHTML = `<option value="" disabled selected>${ph}</option>` + list.map(v => `<option>${esc(v)}</option>`).join('');
-      });
-      $('#dlgPlan').showModal(); break;
-    }
+    case 'open-plan': openPlanForm(false); break;
+    case 'open-manual': openPlanForm(true); break;
     case 'date-prev': S.date = shiftDate(S.date || S.data.today, -1); refresh(); break;
     case 'date-next': S.date = shiftDate(S.date || S.data.today, 1); refresh(); break;
     case 'date-today': S.date = S.data.today; refresh(); break;
@@ -1678,7 +1655,7 @@ document.addEventListener('click', async e => {
       try {
         const t = await api('ticketFromPlan', { no: Number(b.dataset.no) });
         mergeTicket(t); refresh(); openTicket(t, true); beep(true); loadData();
-        const f = $('#mf-plat'); if (f) f.value = '';
+        if ($('#dlgPlan').open) $('#dlgPlan').close();
       } catch (ex) { toast(ex.message, true); beep(false); loadData(); }
       finally { S.busy = false; b.disabled = false; }
       break;
@@ -1699,7 +1676,6 @@ document.addEventListener('submit', async e => {
   e.preventDefault();
   if (f.id === 'formPlan') return submitPlan();
   if (f.dataset.form === 'scan') return doScan(f.dataset.type, $('#code').value);
-  if (f.dataset.form === 'manual') return submitManual();
 });
 
 document.addEventListener('change', e => {
@@ -1707,38 +1683,64 @@ document.addEventListener('change', e => {
   if (e.target.id === 'pf-date') dateHint();
   if (e.target.id === 'planDate' && e.target.value) { S.date = e.target.value; refresh(); }
 });
+$('#pf-plat').addEventListener('input', manualHint);
+$('#formPlan').addEventListener('input', e => e.target.removeAttribute('aria-invalid'));
 document.addEventListener('blur', e => {
-  if (['pf-plat', 'mf-plat'].includes(e.target.id)) e.target.value = fmtPlat(e.target.value) || e.target.value.toUpperCase();
+  if (e.target.id === 'pf-plat') e.target.value = fmtPlat(e.target.value) || e.target.value.toUpperCase();
 }, true);
 $('#dlgCam').addEventListener('close', () => { if (cam) closeCam(); });
 
+/* Satu form untuk Admin (Tambah plan) dan Security (ticket manual) supaya isinya selalu sama */
+let manualMode = false;
+function openPlanForm(manual) {
+  manualMode = manual;
+  const now = new Date(nowMs() + 7 * 3600e3).toISOString();   // WIB
+  $('#formPlan').reset();
+  $('#planErr').hidden = true; $('#manualHint').hidden = true;
+  $$('#formPlan [aria-invalid]').forEach(el => el.removeAttribute('aria-invalid'));
+  $('#pf-date').value = manual ? S.data.today : (S.date || S.data.today); dateHint();
+  $('#pf-time').value = manual ? now.slice(11, 16) : '';
+  $('#pf-date').disabled = $('#pf-time').disabled = manual;    // truk manual = datang sekarang
+  [['#pf-trx', TRX_TYPES, 'Pilih jenis transaksi'], ['#pf-truck', TRUCK_TYPES, 'Pilih jenis truck']].forEach(([id, list, ph]) => {
+    $(id).innerHTML = `<option value="" disabled selected>${ph}</option>` + list.map(v => `<option>${esc(v)}</option>`).join('');
+  });
+  $('#dlCust').innerHTML = [...new Set([...S.data.plans, ...S.data.tickets].map(x => x.customer).filter(Boolean))].map(v => `<option value="${esc(v)}">`).join('');
+  $('#dlgPlanT').textContent = manual ? 'Buat ticket manual' : 'Tambah appointment';
+  const btn = $('#planSubmit');
+  btn.className = 'btn ' + (manual ? 'btn-green' : 'btn-blue'); btn.textContent = manual ? 'Buat ticket' : 'Simpan plan';
+  $('#dlgPlan').showModal();
+}
+// Ingatkan bila truk yang diketik ternyata sudah ada di plan hari ini
+function manualHint() {
+  const el = $('#manualHint'), n = normPlat($('#pf-plat').value);
+  const p = manualMode && n.length >= 3 && S.data.plans.find(x => x.statusPlan === 'Planned' && x.tanggal === S.data.today && normPlat(x.noPlat) === n);
+  el.hidden = !p;
+  if (p) el.innerHTML = `<span>${esc(p.noPlat)} ada di Admin Plan hari ini.</span><button type="button" class="btn btn-sm btn-green" data-act="mk-ticket" data-no="${p.no}">Buat dari plan</button>`;
+}
+
+const OLD_BACKEND = 'Backend Apps Script belum diperbarui. Pasang Code.gs terbaru lalu deploy versi baru.';
+
 async function submitPlan() {
-  const err = $('#planErr'), btn = $('#planSubmit');
-  const payload = { tanggal: $('#pf-date').value, waktu: $('#pf-time').value, noPlat: $('#pf-plat').value, driver: $('#pf-driver').value, noPoDo: $('#pf-po').value, jenisTransaksi: $('#pf-trx').value, jenisTruck: $('#pf-truck').value };
+  const err = $('#planErr'), btn = $('#planSubmit'), manual = manualMode;
+  const payload = { tanggal: $('#pf-date').value, waktu: $('#pf-time').value, noPlat: $('#pf-plat').value, driver: $('#pf-driver').value, customer: $('#pf-cust').value, noPoDo: $('#pf-po').value, jenisTransaksi: $('#pf-trx').value, jenisTruck: $('#pf-truck').value };
   const need = [['pf-date', 'Tanggal', payload.tanggal], ['pf-time', 'Waktu', payload.waktu], ['pf-plat', 'No plat', payload.noPlat.trim()], ['pf-driver', 'Driver', payload.driver.trim()],
-    ['pf-po', 'No PO/DO', payload.noPoDo.trim()], ['pf-trx', 'Jenis transaksi', payload.jenisTransaksi], ['pf-truck', 'Jenis truck', payload.jenisTruck]];
+    ['pf-cust', 'Customer', payload.customer.trim()], ['pf-po', 'No PO/DO', payload.noPoDo.trim()], ['pf-trx', 'Jenis transaksi', payload.jenisTransaksi], ['pf-truck', 'Jenis truck', payload.jenisTruck]];
   need.forEach(([id, , v]) => $('#' + id).setAttribute('aria-invalid', v ? 'false' : 'true'));
   const miss = need.filter(n => !n[2]);
   if (miss.length) { err.textContent = 'Lengkapi: ' + miss.map(n => n[1]).join(', ') + '.'; err.hidden = false; $('#' + miss[0][0]).focus(); return; }
-  err.hidden = true; btn.disabled = true; btn.innerHTML = '<span class="spin"></span>Menyimpan…';
+  err.hidden = true; btn.disabled = true; btn.innerHTML = '<span class="spin"></span>Menyimpan…'; S.busy = true;
   try {
-    const p = await api('addPlan', payload);
-    S.data.plans.push({ ...p, ticketId: '' }); S.date = p.tanggal;
-    $('#dlgPlan').close(); refresh(); toast('Plan ' + p.noPlat + ' ditambahkan'); loadData();
-  } catch (ex) { err.textContent = ex.message; err.hidden = false; }
-  finally { btn.disabled = false; btn.textContent = 'Simpan plan'; }
-}
-
-async function submitManual() {
-  const err = $('#manualErr'), btn = $('#manualBtn');
-  const payload = { noPlat: $('#mf-plat').value, driver: $('#mf-driver').value, jenisBarang: $('#mf-goods').value, tujuan: $('#mf-dest').value };
-  if (!payload.noPlat.trim() || !payload.driver.trim() || !payload.jenisBarang.trim() || !payload.tujuan.trim()) { err.textContent = 'Lengkapi semua kolom.'; err.hidden = false; return; }
-  err.hidden = true; btn.disabled = true; S.busy = true;
-  try {
-    const t = await api('ticketManual', payload);
-    mergeTicket(t); $('#formManual').reset(); $('#manualFold').open = false; refresh(); openTicket(t, true); beep(true); loadData();
-  } catch (ex) { err.textContent = ex.message; err.hidden = false; beep(false); }
-  finally { btn.disabled = false; S.busy = false; }
+    const r = await api(manual ? 'ticketManual' : 'addPlan', payload);
+    $('#dlgPlan').close();
+    if (manual) { mergeTicket(r); refresh(); openTicket(r, true); beep(true); }
+    else { S.data.plans.push({ ...r, ticketId: '' }); S.date = r.tanggal; refresh(); toast('Plan ' + r.noPlat + ' ditambahkan'); }
+    if (r.customer === undefined) toast('Customer belum tersimpan. ' + OLD_BACKEND, true);
+    loadData();
+  } catch (ex) {
+    err.textContent = /Jenis barang wajib/.test(ex.message) ? OLD_BACKEND : ex.message; err.hidden = false;
+    if (manual) beep(false);
+  }
+  finally { btn.disabled = false; btn.textContent = manual ? 'Buat ticket' : 'Simpan plan'; S.busy = false; }
 }
 
 /* =====================================================================
