@@ -509,13 +509,10 @@ function ticketFromPlan_(d, req) {
   if (plan.statusPlan === 'Cancelled') throw new UserError('Plan ini sudah dibatalkan Admin.');
   if (plan.statusPlan === 'Ticketed') throw new UserError('Ticket untuk plan ini sudah dibuat.');
 
-  const tickets = readRows_(sheet_(SHEETS.TICKET), HEADERS.Tickets.length).map(toTicket_);
-  const dup = activeTicketByPlat_(tickets, plan.noPlat);
-  if (dup) throw new UserError('Truk ' + plan.noPlat + ' masih punya ticket aktif (' + dup.ticketId + ', ' + dup.status + ').');
-
-  // Security boleh mengoreksi Driver, Jenis transaksi, dan No PO/DO; field lain tetap milik Admin
+  // Security boleh mengoreksi No plat, Driver, Jenis transaksi, dan No PO/DO; field lain tetap milik Admin
   const edits = [];
   [
+    { key: 'noPlat', col: P.PLAT, label: 'No plat', read: function () { return checkPlat_(d.noPlat); } },
     { key: 'driver', col: P.DRIVER, label: 'Driver', read: function () { return clean_(d.driver, 60, 'Driver', true); } },
     { key: 'jenisTransaksi', col: P.TRX, label: 'Jenis transaksi', read: function () { return oneOf_(d.jenisTransaksi, TRX_TYPES, 'Jenis transaksi'); } },
     { key: 'noPoDo', col: P.PODO, label: 'No PO/DO', read: function () { return clean_(d.noPoDo, 40, 'No PO/DO', true); } }
@@ -526,6 +523,17 @@ function ticketFromPlan_(d, req) {
     edits.push({ col: f.col, value: val, label: f.label, note: f.label + ': ' + (plan[f.key] || '-') + ' → ' + val });
     plan[f.key] = val;
   });
+
+  // No plat diganti: jangan sampai bentrok dengan plan lain di tanggal yang sama
+  if (edits.some(function (e) { return e.col === P.PLAT; })) {
+    const other = planRows.map(toPlan_).filter(function (p) {
+      return p.no !== plan.no && p.statusPlan === 'Planned' && p.tanggal === plan.tanggal && normPlat_(p.noPlat) === normPlat_(plan.noPlat);
+    })[0];
+    if (other) throw new UserError(plan.noPlat + ' sudah ada di plan No ' + other.no + '. Buat ticket dari plan tersebut.');
+  }
+  const tickets = readRows_(sheet_(SHEETS.TICKET), HEADERS.Tickets.length).map(toTicket_);
+  const dup = activeTicketByPlat_(tickets, plan.noPlat);
+  if (dup) throw new UserError('Truk ' + plan.noPlat + ' masih punya ticket aktif (' + dup.ticketId + ', ' + dup.status + ').');
 
   const by = clean_(req.name, 40, '', false) || 'Security';
   const ticket = createTicket_({
