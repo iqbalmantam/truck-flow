@@ -116,6 +116,12 @@ Daftar plan dibaca langsung dari sheet `Admin_Plan` di spreadsheet ALL OPS (ID a
 
 Admin Plan tidak memakai driver; Security mengisinya saat membuat ticket. Koreksi Security pada plan ALL OPS tersimpan di ticket dan `Scan_Log` saja. Plan yang dibuat lewat tombol **Tambah plan** tetap tersimpan di sheet aplikasi.
 
+### Salinan otomatis ke TRCM Warehouse
+
+Jalankan fungsi `aktifkanSalinOtomatis` sekali. Seluruh isi `Admin_Plan` ALL OPS disalin ke sheet `Admin_Plan_OPS`: langsung saat diedit orang, dan paling lambat sekitar 1 menit untuk perubahan lain. Jangan mengedit sheet salinan karena akan tertimpa.
+
+Bila plan belum punya plat, Security mengisinya saat membuat ticket. Bila belum punya No PO/DO, boleh dikosongkan.
+
 Setelah memasang `Code.gs`, jalankan fungsi `tesAdminPlan` sekali dari editor untuk memberi izin baca, lalu deploy versi baru.
 
 ## Cara pakai di lapangan

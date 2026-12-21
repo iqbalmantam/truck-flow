@@ -104,6 +104,7 @@ function onOpen() {
     SpreadsheetApp.getUi()
       .createMenu('TRCM')
       .addItem('Siapkan sheet (setup)', 'setup')
+      .addItem('Aktifkan salin otomatis Admin_Plan ALL OPS', 'aktifkanSalinOtomatis')
       .addItem('Isi data contoh', 'seedDemo')
       .addToUi();
   } catch (e) { /* bukan container-bound, abaikan */ }
@@ -422,10 +423,12 @@ function sourcePlans_() {
 // disisipkan / dihapus / diurutkan. Nopol tidak dipakai karena bisa baru diisi belakangan.
 // Baris kembar (satu DO, beberapa RIT) dibedakan dengan urutan kemunculan.
 function setPlanKey_(seen) {
+  const next = function (base) { seen[base] = (seen[base] || 0) + 1; return base + '#' + seen[base]; };
   return function (p) {
-    const base = ['OPS', p.customer, p.tanggal, p.noPoDo || (p.jenisTransaksi + ' ' + p.jenisTruck)].join('|');
-    seen[base] = (seen[base] || 0) + 1;
-    p.no = base + '#' + seen[base];
+    const head = ['OPS', p.customer, p.tanggal].join('|') + '|';
+    // alt = kunci saat No PO masih kosong; nomor urutnya dihitung dari semua baris supaya tetap sama setelah PO diisi
+    p.alt = next(head + p.jenisTransaksi + ' ' + p.jenisTruck);
+    p.no = p.noPoDo ? next(head + p.noPoDo) : p.alt;
     return p;
   };
 }
@@ -437,6 +440,89 @@ function tesAdminPlan() {
   const hari = all.filter(function (p) { return p.tanggal === today; });
   console.log('Total plan: ' + all.length + ', hari ini: ' + hari.length);
   console.log(JSON.stringify(hari.slice(0, 3), null, 2));
+}
+
+// ------------------------------------------------------------
+// SALINAN Admin_Plan ALL OPS -> sheet Admin_Plan_OPS (satu arah)
+// Sheet Admin_Plan milik aplikasi tidak disentuh (susunan kolomnya berbeda).
+// ------------------------------------------------------------
+const MIRROR_SHEET = 'Admin_Plan_OPS';
+
+// Jalankan sekali dari editor / menu TRCM
+function aktifkanSalinOtomatis() {
+  ScriptApp.getProjectTriggers().forEach(function (t) {
+    if (t.getHandlerFunction() === 'salinAdminPlan') ScriptApp.deleteTrigger(t);
+  });
+  PropertiesService.getScriptProperties().deleteProperty('salin.stamp');
+  PropertiesService.getScriptProperties().deleteProperty('salin.hash');
+  ScriptApp.newTrigger('salinAdminPlan').timeBased().everyMinutes(1).create();   // cadangan, termasuk perubahan oleh script lain
+  try {
+    ScriptApp.newTrigger('salinAdminPlan').forSpreadsheet(SOURCE_PLAN.id).onChange().create();   // langsung saat diedit orang
+  } catch (e) {
+    console.warn('Trigger saat-diedit tidak bisa dibuat, salinan berjalan tiap 1 menit. ' + e);
+  }
+  salinAdminPlan();
+}
+
+function salinAdminPlan() {
+  const lock = LockService.getDocumentLock();   // terpisah dari lock scan, supaya scan tidak menunggu
+  if (!lock.tryLock(20000)) return;
+  try {
+    const props = PropertiesService.getScriptProperties();
+    const dest = ss_();
+    let out = dest.getSheetByName(MIRROR_SHEET);
+    // Lewati bila file ALL OPS belum berubah sejak salinan terakhir (hemat kuota trigger)
+    const stamp = String(DriveApp.getFileById(SOURCE_PLAN.id).getLastUpdated().getTime());
+    if (out && props.getProperty('salin.stamp') === stamp) return;
+
+    const src = SpreadsheetApp.openById(SOURCE_PLAN.id).getSheetByName(SOURCE_PLAN.sheet);
+    if (!src) throw new Error('Sheet ' + SOURCE_PLAN.sheet + ' tidak ditemukan di ALL OPS.');
+    const values = src.getDataRange().getDisplayValues();   // teks persis seperti tampil di ALL OPS
+    const hash = Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, JSON.stringify(values), Utilities.Charset.UTF_8));
+    if (!out || props.getProperty('salin.hash') !== hash) {
+      if (!out) out = dest.insertSheet(MIRROR_SHEET);
+      const rows = values.length, cols = values[0].length;
+      if (out.getMaxRows() < rows) out.insertRowsAfter(out.getMaxRows(), rows - out.getMaxRows());
+      if (out.getMaxColumns() < cols) out.insertColumnsAfter(out.getMaxColumns(), cols - out.getMaxColumns());
+      out.getRange(1, 1, rows, cols).setNumberFormat('@').setValues(values);
+      // Buang sisa baris / kolom bila sumber mengecil
+      if (out.getMaxRows() > rows) out.getRange(rows + 1, 1, out.getMaxRows() - rows, out.getMaxColumns()).clearContent();
+      if (out.getMaxColumns() > cols) out.getRange(1, cols + 1, rows, out.getMaxColumns() - cols).clearContent();
+      out.setFrozenRows(1);
+      props.setProperty('salin.hash', hash);
+    }
+    props.setProperty('salin.stamp', stamp);
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// Tandai plan yang sudah punya ticket. Kunci plan ALL OPS dibuat dari isinya, jadi berubah bila Admin
+// melengkapi No PO belakangan; ticket yang kuncinya hilang dicocokkan lagi lewat tanggal + customer + plat.
+function linkTickets_(plans, tickets) {
+  const live = tickets.filter(function (t) { return t.planNo !== '' && t.status !== ST.VOID; });
+  const byKey = {};
+  live.forEach(function (t) { byKey[t.planNo] = t; });
+  const found = {};
+  plans.forEach(function (p) {
+    const t = byKey[p.no];
+    p.ticketId = t ? t.ticketId : '';
+    if (t) found[t.ticketId] = true;
+  });
+  const lost = live.filter(function (t) { return !found[t.ticketId] && String(t.planNo).indexOf('OPS|') === 0; });
+  const rules = [
+    function (p, t) { return p.alt === t.planNo; },   // No PO diisi setelah ticket dibuat
+    function (p, t) { return p.tanggal === t.tanggal && p.customer === t.customer && normPlat_(p.noPlat) === normPlat_(t.noPlat); }   // isi plan lain berubah
+  ];
+  rules.forEach(function (rule) {
+    lost.forEach(function (t) {
+      if (found[t.ticketId]) return;
+      const p = plans.filter(function (p) { return p.ext && !p.ticketId && rule(p, t); })[0];
+      if (p) { p.ticketId = t.ticketId; t.planNo = p.no; found[t.ticketId] = true; }
+    });
+  });
+  plans.forEach(function (p) { if (p.ext && p.ticketId) p.statusPlan = 'Ticketed'; });   // status ticket disimpan di aplikasi, bukan di ALL OPS
+  return plans;
 }
 
 function isActive_(t) { return t.status !== ST.OUT && t.status !== ST.VOID; }
@@ -467,18 +553,8 @@ function dashboard_() {
     .map(toTicket_)
     .filter(function (t) { return t.ticketId && t.status !== ST.VOID && (isActive_(t) || t.tanggal >= from); });
 
-  const byPlan = {};
-  tickets.forEach(function (t) { if (t.planNo !== '') byPlan[t.planNo] = t.ticketId; });
-
-  const plans = readRows_(sheet_(SHEETS.PLAN), HEADERS.Admin_Plan.length)
-    .map(toPlan_)
-    .concat(sourcePlans_())
-    .filter(function (p) { return p.no && p.tanggal >= from; })
-    .map(function (p) {
-      p.ticketId = byPlan[p.no] || '';
-      if (p.ext && p.ticketId) p.statusPlan = 'Ticketed';   // status ticket disimpan di aplikasi, bukan di ALL OPS
-      return p;
-    });
+  const all = readRows_(sheet_(SHEETS.PLAN), HEADERS.Admin_Plan.length).map(toPlan_).concat(sourcePlans_());
+  const plans = linkTickets_(all, tickets).filter(function (p) { return p.no && p.tanggal >= from; });
 
   return { plans: plans, tickets: tickets, today: todayStr_(), serverNow: nowStr_() };
 }
@@ -598,10 +674,9 @@ function createTicket_(data, createdBy, tickets) {
 function ticketFromPlan_(d, req) {
   const planRows = readRows_(sheet_(SHEETS.PLAN), HEADERS.Admin_Plan.length);
   const hit = planRows.filter(function (r) { return String(r.v[P.NO]) === String(d.no); })[0];
-  const plan = hit ? toPlan_(hit) : sourcePlans_().filter(function (p) { return p.no === String(d.no); })[0];
-  if (!plan) throw new UserError('Plan tidak ditemukan.');
   const tickets = readRows_(sheet_(SHEETS.TICKET), HEADERS.Tickets.length).map(toTicket_);
-  if (plan.ext && tickets.some(function (t) { return t.planNo === plan.no && t.status !== ST.VOID; })) plan.statusPlan = 'Ticketed';
+  const plan = hit ? toPlan_(hit) : linkTickets_(sourcePlans_(), tickets).filter(function (p) { return p.no === String(d.no); })[0];
+  if (!plan) throw new UserError('Plan tidak ditemukan.');
   if (plan.statusPlan === 'Cancelled') throw new UserError('Plan ini sudah dibatalkan Admin.');
   if (plan.statusPlan === 'Ticketed') throw new UserError('Ticket untuk plan ini sudah dibuat.');
 
@@ -611,7 +686,7 @@ function ticketFromPlan_(d, req) {
     { key: 'noPlat', col: P.PLAT, label: 'No plat', read: function () { return checkPlat_(d.noPlat); } },
     { key: 'driver', col: P.DRIVER, label: 'Driver', read: function () { return clean_(d.driver, 60, 'Driver', true); } },
     { key: 'jenisTransaksi', col: P.TRX, label: 'Jenis transaksi', read: function () { return d.jenisTransaksi && d.jenisTransaksi === plan.jenisTransaksi ? plan.jenisTransaksi : oneOf_(d.jenisTransaksi, TRX_TYPES, 'Jenis transaksi'); } },
-    { key: 'noPoDo', col: P.PODO, label: 'No PO/DO', read: function () { return clean_(d.noPoDo, 200, 'No PO/DO', true); } }
+    { key: 'noPoDo', col: P.PODO, label: 'No PO/DO', read: function () { return clean_(d.noPoDo, 200, 'No PO/DO', !!plan.noPoDo); } }   // plan tanpa PO: boleh kosong
   ].forEach(function (f) {
     if (d[f.key] === undefined) return;   // tidak dikirim = pakai isi plan
     const val = f.read();
@@ -667,10 +742,9 @@ function ticketManual_(d, req) {
   };
 
   // Bila truk ini sebenarnya ada di plan hari ini, arahkan memakai plan
-  const ticketed = {};
-  readRows_(sheet_(SHEETS.TICKET), HEADERS.Tickets.length).map(toTicket_).forEach(function (t) { if (t.status !== ST.VOID) ticketed[t.planNo] = true; });
-  const inPlan = readRows_(sheet_(SHEETS.PLAN), HEADERS.Admin_Plan.length).map(toPlan_).concat(sourcePlans_()).filter(function (p) {
-    return p.statusPlan === 'Planned' && !(p.ext && ticketed[p.no]) && p.tanggal === data.tanggal && normPlat_(p.noPlat) === normPlat_(noPlat);
+  const all = readRows_(sheet_(SHEETS.PLAN), HEADERS.Admin_Plan.length).map(toPlan_).concat(sourcePlans_());
+  const inPlan = linkTickets_(all, readRows_(sheet_(SHEETS.TICKET), HEADERS.Tickets.length).map(toTicket_)).filter(function (p) {
+    return p.statusPlan === 'Planned' && p.tanggal === data.tanggal && normPlat_(p.noPlat) === normPlat_(noPlat);
   })[0];
   if (inPlan) throw new UserError(noPlat + ' ada di Admin Plan hari ini. Buat ticket dari daftar plan.');
 

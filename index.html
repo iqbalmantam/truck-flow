@@ -952,7 +952,7 @@ const Demo = (() => {
       if (d.noPlat !== undefined) edit.noPlat = checkPlat(d.noPlat);
       if (d.driver !== undefined) edit.driver = clean(d.driver, 60, 'Driver', 1);
       if (d.jenisTransaksi !== undefined) edit.jenisTransaksi = oneOf(d.jenisTransaksi, TRX_TYPES, 'Jenis transaksi');
-      if (d.noPoDo !== undefined) edit.noPoDo = clean(d.noPoDo, 200, 'No PO/DO', 1);
+      if (d.noPoDo !== undefined) edit.noPoDo = clean(d.noPoDo, 200, 'No PO/DO', !!p.noPoDo);
       const diubah = Object.keys(edit).filter(k => edit[k] !== p[k]);
       const v = { ...p, ...edit };
       if (diubah.includes('noPlat')) {
@@ -1719,18 +1719,21 @@ function openPlanForm(manual, plan) {
   });
   $('#dlCust').innerHTML = [...new Set([...S.data.plans, ...S.data.tickets].map(x => x.customer).filter(Boolean))].map(v => `<option value="${esc(v)}">`).join('');
   $('#pf-plat').disabled = false;
+  $('#pf-po').required = !(plan && !plan.noPoDo);
   $('#pf-driver-f').hidden = !manual && !plan;                  // Admin Plan tidak memakai driver
   $('#pf-cust').disabled = $('#pf-truck').disabled = !!plan;
   if (plan) {
     $('#pf-date').disabled = $('#pf-time').disabled = true;
-    [['date', plan.tanggal], ['time', plan.waktu], ['plat', plan.noPlat], ['driver', plan.driver], ['cust', plan.customer], ['po', plan.noPoDo], ['trx', plan.jenisTransaksi], ['truck', plan.jenisTruck]]
+    // isi Nopol Planned yang bukan plat (mis. OUT-ECOLAB-01) tidak diisikan ke form
+    [['date', plan.tanggal], ['time', plan.waktu], ['plat', isPlat(plan.noPlat) ? plan.noPlat : ''], ['driver', plan.driver], ['cust', plan.customer], ['po', plan.noPoDo], ['trx', plan.jenisTransaksi], ['truck', plan.jenisTruck]]
       .forEach(([id, v]) => {
         const el = $('#pf-' + id);
         if (v && el.tagName === 'SELECT' && ![...el.options].some(o => o.value === v)) el.add(new Option(v));   // tipe dari ALL OPS
         el.value = v || '';
       });
     dateHint();
-    $('#manualHint').innerHTML = '<span>Cek data dari Admin. Yang bisa diubah: No plat, Driver, Jenis transaksi, No PO/DO.</span>';
+    const kosong = [!isPlat(plan.noPlat) && 'No plat' + (plan.noPlat ? ' (di plan tertulis ' + plan.noPlat + ')' : ''), !plan.noPoDo && 'No PO/DO (boleh dikosongkan)'].filter(Boolean);
+    $('#manualHint').innerHTML = `<span>${kosong.length ? 'Belum ada di plan, lengkapi: ' + esc(kosong.join(', ')) + '.' : 'Cek data dari Admin. Yang bisa diubah: No plat, Driver, Jenis transaksi, No PO/DO.'}</span>`;
     $('#manualHint').hidden = false;
   }
   $('#dlgPlanT').textContent = plan ? 'Buat ticket dari plan' : manual ? 'Buat ticket manual' : 'Tambah appointment';
@@ -1776,7 +1779,7 @@ async function submitPlan() {
 async function submitFromPlan() {
   const err = $('#planErr'), btn = $('#planSubmit'), plan = fromPlan;
   const payload = { no: plan.no, noPlat: fmtPlat($('#pf-plat').value) || $('#pf-plat').value.trim(), driver: $('#pf-driver').value.trim(), jenisTransaksi: $('#pf-trx').value, noPoDo: $('#pf-po').value.trim() };
-  const need = [['pf-plat', 'No plat', payload.noPlat], ['pf-driver', 'Driver', payload.driver], ['pf-po', 'No PO/DO', payload.noPoDo], ['pf-trx', 'Jenis transaksi', payload.jenisTransaksi]];
+  const need = [['pf-plat', 'No plat', payload.noPlat], ['pf-driver', 'Driver', payload.driver], ...(plan.noPoDo ? [['pf-po', 'No PO/DO', payload.noPoDo]] : []), ['pf-trx', 'Jenis transaksi', payload.jenisTransaksi]];
   need.forEach(([id, , v]) => $('#' + id).setAttribute('aria-invalid', v ? 'false' : 'true'));
   const miss = need.filter(n => !n[2]);
   if (miss.length) { err.textContent = 'Lengkapi: ' + miss.map(n => n[1]).join(', ') + '.'; err.hidden = false; $('#' + miss[0][0]).focus(); return; }
