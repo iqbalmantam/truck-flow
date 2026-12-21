@@ -33,8 +33,8 @@ const MAX_ROWS_READ = 800;
 
 // Sumber Admin Plan: spreadsheet ALL OPS. HANYA DIBACA, aplikasi tidak pernah menulis ke sana.
 const SOURCE_PLAN = { id: '1sbUBbtZxS1wZRC0Mlzp_zJBVNjrykNY6FqW1kbBC7ls', sheet: 'Admin_Plan' };
-// Nomor kolom sumber (0-based): A=ID, C=Aktivitas, D=Klien, F=ETA/ETD, H=Doc Number, Q=Tipe Truk, R=Nopol Planned, T=Windows Time, W=Status Eksekusi
-const SRC = { ID: 0, TRX: 2, CUST: 3, DATE: 5, PODO: 7, TRUCK: 16, PLAT: 17, TIME: 19, STATUS: 22 };
+// Nomor kolom sumber (0-based): C=Aktivitas, D=Klien, F=ETA/ETD, H=Doc Number, Q=Tipe Truk, R=Nopol Planned, T=Windows Time, W=Status Eksekusi
+const SRC = { TRX: 2, CUST: 3, DATE: 5, PODO: 7, TRUCK: 16, PLAT: 17, TIME: 19, STATUS: 22 };
 
 const SHEETS = { PLAN: 'Admin_Plan', TICKET: 'Tickets', LOG: 'Scan_Log' };
 
@@ -335,7 +335,7 @@ function toTicket_(r) {
   const v = r.v;
   return {
     ticketId: cellText_(v[T.ID]),
-    // angka = plan buatan aplikasi, teks = ID plan dari ALL OPS
+    // angka = plan buatan aplikasi, teks = kunci plan ALL OPS (lihat setPlanKey_)
     planNo: v[T.PLAN] === '' ? '' : (isNaN(Number(v[T.PLAN])) ? String(v[T.PLAN]) : Number(v[T.PLAN])),
     tanggal: cellText_(v[T.DATE], 'date'),
     noPlat: cellText_(v[T.PLAT]),
@@ -383,7 +383,7 @@ function toSourcePlan_(v, tz) {
   const trx = text(SRC.TRX).toLowerCase();
   const jam = /(\d{1,2})[:.](\d{2})/.exec(text(SRC.TIME));   // "Pagi (08:30 s/d 12:00)" -> 08:30
   return {
-    no: text(SRC.ID),
+    no: '',   // diisi sourcePlans_()
     ext: true,
     tanggal: srcDate_(v[SRC.DATE], tz),
     waktu: jam ? ('0' + jam[1]).slice(-2) + ':' + jam[2] : '',
@@ -414,7 +414,20 @@ function sourcePlans_() {
   const tz = ss.getSpreadsheetTimeZone();
   return sh.getRange(2, 1, last - 1, SRC.STATUS + 1).getValues()
     .map(function (v) { return toSourcePlan_(v, tz); })
-    .filter(function (p) { return p.no && p.tanggal; });
+    .filter(function (p) { return p.tanggal && p.customer; })
+    .map(setPlanKey_({}));
+}
+
+// Kunci plan dari isinya. ID di kolom A ALL OPS mengikuti nomor baris, jadi berubah bila baris
+// disisipkan / dihapus / diurutkan. Nopol tidak dipakai karena bisa baru diisi belakangan.
+// Baris kembar (satu DO, beberapa RIT) dibedakan dengan urutan kemunculan.
+function setPlanKey_(seen) {
+  return function (p) {
+    const base = ['OPS', p.customer, p.tanggal, p.noPoDo || (p.jenisTransaksi + ' ' + p.jenisTruck)].join('|');
+    seen[base] = (seen[base] || 0) + 1;
+    p.no = base + '#' + seen[base];
+    return p;
+  };
 }
 
 // Jalankan sekali dari editor untuk memberi izin baca ALL OPS dan mengecek hasilnya
