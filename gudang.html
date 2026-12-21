@@ -307,8 +307,10 @@ function fmtDur(ms){
   if(!isFinite(ms)||ms<0)return '-';
   var m=Math.floor(ms/60000);
   if(m<1)return '<1 mnt'; if(m<60)return m+' mnt';
-  return Math.floor(m/60)+' j '+('0'+(m%60)).slice(-2)+' mnt';
+  if(m<1440) return Math.floor(m/60)+' j '+('0'+(m%60)).slice(-2)+' mnt';
+  return Math.floor(m/1440)+' hari '+Math.floor(m%1440/60)+' j';
 }
+function shortDur(m){ m=Math.round(m); return m<60?m+'m':(m<1440?Math.floor(m/60)+'j':Math.floor(m/1440)+' hari'); }
 function mkTruck(tk){
   var p=PAL[hashStr(tk.noPlat)%PAL.length];
   return {id:tk.ticketId,label:tk.noPlat,tk:tk,dir:'in',phase:'arriving',x:SPAWN_X,y:ROAD_Y,h:Math.PI,th:Math.PI,path:[],bay:-1,prog:0,
@@ -335,10 +337,10 @@ function stageSince(t){ var k=t.tk; if(!k)return NaN; return parseTs(k.status===
 function ageMin(t){ var s=stageSince(t); return isFinite(s)?Math.max(0,(nowMs()-s)/60000):0; }
 function sevOf(t){ var k=stageKey(t); if(!k||t.exit)return 0; var m=ageMin(t), L=LIM[k]; return m>=L[1]?2:(m>=L[0]?1:0); }
 function sevReason(t){
-  var k=stageKey(t), m=Math.round(ageMin(t)), sv=sevOf(t), lim=sv?' · batas '+LIM[k][sv-1]+' mnt':'';
-  if(k==='queue') return 'Antre '+m+' mnt'+lim;
-  if(k==='work')  return 'Bongkar '+m+' mnt'+lim;
-  return 'Selesai '+m+' mnt, belum keluar'+lim;
+  var k=stageKey(t), m=fmtDur(ageMin(t)*60000), sv=sevOf(t), lim=sv?' · batas '+LIM[k][sv-1]+' mnt':'';
+  if(k==='queue') return 'Antre '+m+lim;
+  if(k==='work')  return 'Bongkar '+m+lim;
+  return 'Selesai '+m+', belum keluar'+lim;
 }
 function stClass(t){
   return {working:'p-work',queued:'p-wait',done:'p-done',parked:'p-done',leaving:'p-out'}[t.phase]||'p-in';
@@ -501,11 +503,11 @@ function tryApproach(f,t,b){
   t.phase='approach'; t.rt=rt; t.s=0; return true;
 }
 function toApproach(t,b){ t.phase='approach'; setRoute(t,approachPts(t,b),4.5,false); }
-function toDock(f,t){
+function toDock(f,t,force){
   var bx=bayX(t.bay), sg=t.sg||1, p0=[t.x,t.y];
   var rt=mkRoute(bez(p0,[p0[0]-sg*3.5,p0[1]],[bx,CDOCK_Y+5.5],[bx,CDOCK_Y],30),true);
-  if(!corridorFree(f,t,rt,16)) return false;
-  t.phase='docking'; t.rt=rt; t.s=0; t.v=0; t.th=t.h; return true;
+  if(!force&&!corridorFree(f,t,rt,16)) return false;
+  t.bw=0; t.phase='docking'; t.rt=rt; t.s=0; t.v=0; t.th=t.h; return true;
 }
 function laneBusy(f,t){ return f.trucks.some(function(o){return o!==t&&!o.gone&&o.phase==='leaving'&&o.y<33&&o.y>17&&o.x>5&&o.x<56}); }
 function toLeave(f,t){
@@ -541,12 +543,14 @@ function placeParked(t,kind,i){
   t.phase=kind==='done'?'parked':'queued';
 }
 function goLot(t,pts){ t.phase='arriving'; t.seated=false; t.rt=mkRoute(sampleRoute(cleanPts(pts),4.5)); t.s=0; t.v=0; }
+/* truk yang menunggu jalur mundur terlalu lama tetap jalan, supaya beberapa truk tidak saling mengunci */
+function waitedLong(t,dt){ t.bw=(t.bw||0)+dt; return t.bw>8; }
 /* mundur masuk slot: truk berhenti di titik awal (lajur masuk), lalu mundur melengkung ke slot */
-function backIn(f,t){
+function backIn(f,t,force){
   var pk=t.pk, sx=lotX(pk.kind,pk.i), p0=[t.x,t.y];
   var rt=mkRoute(bez(p0,[p0[0]-pk.sg*(LOT_OFF[pk.kind]-3),p0[1]],[sx,LOT_Y-5.5],[sx,LOT_Y],30),true);
-  if(!corridorFree(f,t,rt,16)) return false;
-  t.phase='parking'; t.rt=rt; t.s=0; t.v=0; t.th=t.h; return true;
+  if(!force&&!corridorFree(f,t,rt,16)) return false;
+  t.bw=0; t.phase='parking'; t.rt=rt; t.s=0; t.v=0; t.th=t.h; return true;
 }
 function lotName(t){ return t.pk?(t.pk.kind==='done'?'Parkir selesai (depan kiri)':'Parkir waiting (depan kanan)'):''; }
 
@@ -681,18 +685,20 @@ function processTransfers(f){
 /* truk yang sudah punya plan hari ini tetapi belum dapat ticket: parkir di pinggir jalan luar gerbang */
 function normP(s){ return String(s||'').toUpperCase().replace(/[^A-Z0-9]/g,''); }
 function buildNoTk(){
-  var today=fmtJak(nowMs()).slice(0,10), act={}, list=[];
+  var today=fmtJak(nowMs()).slice(0,10), act={}, seen={}, list=[];
   F.tickets.forEach(function(k){ if(k.status!==ST.OUT) act[normP(k.noPlat)]=1; });
   Object.keys(F.plans).forEach(function(n){
     var p=F.plans[n];
     if(!p||p.statusPlan!=='Planned'||p.ticketId||p.tanggal!==today||act[normP(p.noPlat)]) return;
+    var key=normP(p.noPlat);
+    if(/^[A-Z]{1,2}\d{1,4}[A-Z]{0,3}$/.test(key)){ if(seen[key]) return; seen[key]=1; }
     list.push(p);
   });
-  list.sort(function(a,b){ return String(a.waktu||'').localeCompare(String(b.waktu||''))||(a.no-b.no); });
+  list.sort(function(a,b){ return String(a.waktu||'').localeCompare(String(b.waktu||''))||String(a.no).localeCompare(String(b.no),undefined,{numeric:true}); });
   F.noTkTotal=list.length;
   F.noTk=list.slice(0,NOTK_X.length).map(function(p,i){
     var c=PAL[hashStr(String(p.noPlat))%PAL.length];
-    return {x:NOTK_X[i],y:NOTK_Y,h:Math.PI,th:Math.PI,a:1,col:c.tr,cab:c.cab,label:p.noPlat,plan:p,v:0};
+    return {x:NOTK_X[i],y:NOTK_Y,h:Math.PI,th:Math.PI,a:1,col:c.tr,cab:c.cab,label:p.noPlat||'Tanpa plat',plan:p,v:0};
   });
 }
 function spawnPending(f){
@@ -711,13 +717,13 @@ function spawnPending(f){
 function updTruck(f,t,dt){
   if(t.rear){ if(t.phase==='leaving'&&drive(f,t,dt,4.8)) t.gone=true; return; }
   switch(t.phase){
-    case 'arriving': if(drive(f,t,dt,5.4)){ if(t.pk) backIn(f,t); else t.phase='queued'; } break;
+    case 'arriving': if(drive(f,t,dt,5.4)){ if(t.pk) backIn(f,t,waitedLong(t,dt)); else t.phase='queued'; } break;
     case 'queued': case 'parked': break;
     case 'parking': if(drive(f,t,dt,1.9)){
       var kd=t.pk.kind; t.x=lotX(kd,t.pk.i); t.y=LOT_Y; t.h=-Math.PI/2; t.th=t.h; t.v=0; t.rt=null;
       t.phase=kd==='done'?'parked':'queued';
     } break;
-    case 'approach': if(drive(f,t,dt,5.2)) toDock(f,t); break;
+    case 'approach': if(drive(f,t,dt,5.2)) toDock(f,t,waitedLong(t,dt)); break;
     case 'docking': if(drive(f,t,dt,1.9)) seated(f,t); break;
     case 'working': case 'done': break;
     default: if(drive(f,t,dt,4.8)) t.gone=true;
@@ -726,7 +732,7 @@ function updTruck(f,t,dt){
 function updRear(f,dt){
   for(var i=0;i<f.rb.length;i++){
     var t=f.rb[i]; if(!t) continue;
-    if(t.phase==='approach'){ if(drive(f,t,dt,5.2)) toRearDock(f,t); }
+    if(t.phase==='approach'){ if(drive(f,t,dt,5.2)) toRearDock(f,t,waitedLong(t,dt)); }
     else if(t.phase==='docking'){ if(drive(f,t,dt,1.9)) seated(f,t); }
   }
 }
@@ -778,11 +784,11 @@ function dn(t){return t.rear?'Dock '+dockName(BAYS+t.rb+1):(t.bay>=0?'Dock '+doc
 function spawnClear(f){ return !f.trucks.some(function(t){return t.x>SPAWN_X-9&&t.y>ROAD_Y-2}); }
 function rearOnPath(t){ return !!t.rear&&(t.phase==='arriving'||t.phase==='approach'||t.phase==='docking'||t.phase==='leaving'); }
 function rearPts(i){ var bx=rbayX(i); return [[SPAWN_X,ROAD_Y],[GATE_IN,ROAD_Y],[GATE_IN,RL1],[CL,RL1],[CL,RL2],[bx+6.5,RL2]]; }
-function toRearDock(f,t){
+function toRearDock(f,t,force){
   var bx=rbayX(t.rb), p0=[t.x,t.y];
   var rt=mkRoute(bez(p0,[p0[0]-3.5,p0[1]],[bx,RDOCK_Y-5.5],[bx,RDOCK_Y],30),true);
-  if(!corridorFree(f,t,rt,16)) return false;
-  t.phase='docking'; t.rt=rt; t.s=0; t.v=0; t.th=t.h; return true;
+  if(!force&&!corridorFree(f,t,rt,16)) return false;
+  t.bw=0; t.phase='docking'; t.rt=rt; t.s=0; t.v=0; t.th=t.h; return true;
 }
 function toRearLeave(f,t){
   if(crossActive(f,t)||laneBusy(f,t)) return false;
@@ -1447,7 +1453,16 @@ function drawZoneLabels(){
   if(tot) zonePill(77.6,48.4,'Parkir luar · belum ticket · '+tot,[140,150,165]);
   if(S>=6.5) F.noTk.forEach(function(t){ var p=P(t.x,t.y,3.6); chip(p[0],p[1]-22,t.label,'',[140,150,165],false,'Belum ticket'); });
 }
+function chipWidth(id,sub){
+  ctx.font='700 13px "Barlow Condensed","Arial Narrow",sans-serif'; var w=22+ctx.measureText(id).width;
+  if(sub){ ctx.font='600 11px "Barlow",system-ui,sans-serif'; w+=ctx.measureText(sub).width+8; }
+  return w;
+}
+function zoneRects(){   // kotak label area parkir, supaya label truk tidak menimpanya
+  return [[59.2,44.5],[10.75,44.5],[77.6,48.4]].map(function(z){ var p=P(z[0],z[1],0); return [p[0]-90,p[1]-9,180,18]; });
+}
 function drawLabels(){
+  var items=[];
   F.trucks.forEach(function(t){
     var sel=t.id===F.sel;
     var sv=sevOf(t);
@@ -1460,10 +1475,25 @@ function drawLabels(){
       ctx.save(); ctx.strokeStyle=rgba(c,pu); ctx.lineWidth=2.2; ctx.beginPath();
       ctx.ellipse(g0[0],g0[1],Math.max(14,S*5.2),Math.max(7,S*2.6),0,0,6.3); ctx.stroke(); ctx.restore();
     }
-    ctx.strokeStyle=T.line; ctx.lineWidth=1; ctx.beginPath(); ctx.moveTo(p[0],p[1]); ctx.lineTo(p[0],p[1]-lift+10); ctx.stroke();
-    chip(p[0],p[1]-lift,t.label,stLabel(t),c,sel,sv?Math.round(ageMin(t))+'m':'');
+    var extra=sv?shortDur(ageMin(t)):'', st=stLabel(t);
+    items.push({x:p[0],y:p[1],lift:lift,sel:sel,args:[t.label,st,c,sel,extra],w:chipWidth(t.label,[sel?st:'',extra].filter(Boolean).join(' '))});
     hits.push({id:t.id,x:p[0],y:p[1]+S*2});
   });
+  /* truk terpilih ditempatkan dulu; label lain yang bertabrakan digeser ke atas */
+  items.sort(function(a,b){ return (b.sel-a.sel)||(b.y-a.y); });
+  var used=zoneRects();
+  items.forEach(function(it){
+    var x0=it.x-it.w/2, y0, hit=true, n=0;
+    while(hit&&n++<20){
+      y0=it.y-it.lift-10;
+      hit=used.some(function(r){ return x0<r[0]+r[2]+3&&x0+it.w+3>r[0]&&y0<r[1]+r[3]+2&&y0+22>r[1]; });
+      if(hit) it.lift+=22;
+    }
+    used.push([x0,y0,it.w,20]);
+  });
+  ctx.strokeStyle=T.line; ctx.lineWidth=1;
+  items.forEach(function(it){ ctx.beginPath(); ctx.moveTo(it.x,it.y); ctx.lineTo(it.x,it.y-it.lift+10); ctx.stroke(); });
+  items.reverse().forEach(function(it){ var a=it.args; chip(it.x,it.y-it.lift,a[0],a[1],a[2],a[3],a[4]); });
 }
 function ringPath(cx,cy,r,a0,a1){
   var n=Math.max(8,Math.ceil(Math.abs(a1-a0)/.2)); ctx.beginPath();
@@ -1486,7 +1516,7 @@ function dockMark(t,cx,cy,r){
       var age=ageMin(t), f=Math.min(1,age/EXPECT);
       ctx.lineWidth=3; ctx.strokeStyle=rgba(c,.25); ringPath(cx,cy,r,0,6.2832);
       ctx.strokeStyle=rgba(c,1); ringPath(cx,cy,r,a0,a0+6.2832*Math.max(.02,f));
-      if(big){ var rem=EXPECT-age, q=P(cx,cy,0); pill(q[0],q[1],rem>=0?Math.round(rem)+'m':'+'+Math.round(-rem)+'m',c); }
+      if(big){ var rem=EXPECT-age, q=P(cx,cy,0); pill(q[0],q[1],(rem>=0?'':'+')+shortDur(Math.abs(rem)),c); }
     }else{
       ctx.lineWidth=3.2; ctx.strokeStyle=rgba(c,.4+.5*(.5+.5*Math.sin(CLK*3.2))); ringPath(cx,cy,r,0,6.2832);
       if(big){ var q2=P(cx,cy,0); pill(q2[0],q2[1],'Out',c); }
@@ -1647,10 +1677,9 @@ document.querySelector('.panel').addEventListener('pointerdown',function(){hold=
 function planLine(k){
   var p=F.plans&&F.plans[k.planNo]; if(!p) return '';
   var sched=String(p.waktu||'').slice(0,5), arr=String(k.createdAt||'').slice(11,16);
-  var d='';
-  var m=/^(\d{1,2}):(\d{2})/.exec(sched), a=/^(\d{1,2}):(\d{2})/.exec(arr);
-  if(m&&a){ var diff=(+a[1]*60+ +a[2])-(+m[1]*60+ +m[2]); d=diff>5?'terlambat '+diff+' mnt':(diff<-5?'lebih awal '+(-diff)+' mnt':'tepat waktu'); }
   if(!sched) return '';
+  var d='', diff=(parseTs(k.createdAt)-parseTs(p.tanggal+' '+sched+':00'))/60000;
+  if(isFinite(diff)) d=diff>5?'terlambat '+fmtDur(diff*60000):(diff<-5?'lebih awal '+fmtDur(-diff*60000):'tepat waktu');
   return '<div class="shipmeta"><span>Jadwal '+esc(sched)+' · tiba '+esc(arr||'–')+(d?' · <b>'+d+'</b>':'')+'</span></div>';
 }
 function shipHTML(){
