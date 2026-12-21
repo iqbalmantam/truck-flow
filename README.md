@@ -99,9 +99,28 @@ Ubah angkanya di konstanta `LIM` pada `gudang.html` (menit, `[kuning, merah]`). 
 
 Dock dipilih Checker saat **Start Loading** (pilihan "Otomatis" mengambil dock kosong pertama) dan disimpan di kolom `Dock` sheet `Tickets`. Dock 1-12 = D1-D12 (depan), 13-22 = B1-B10 (belakang). Dock baru kosong setelah Truck Out. Data diperbarui otomatis tiap polling; sheet lama tanpa kolom `Dock` tetap bekerja (kolom ditambah otomatis saat scan pertama).
 
+## Sumber Admin Plan (ALL OPS)
+
+Daftar plan dibaca langsung dari sheet `Admin_Plan` di spreadsheet ALL OPS (ID ada di konstanta `SOURCE_PLAN` pada `Code.gs`). Aplikasi **hanya membaca**, tidak pernah menulis ke sana.
+
+| Di aplikasi | Kolom ALL OPS |
+|---|---|
+| No plat | R `Nopol Planned` (akhiran `-RIT1` / `-R1` dibuang) |
+| Customer | D `Klien` |
+| No PO/DO | H `Doc Number` |
+| Jenis transaksi | C `Aktivitas` |
+| Jenis truck | Q `Tipe Truk` |
+| Tanggal | F `ETA/ETD` |
+| Jam | T `Windows Time` (jam mulai) |
+| Status | W `Status Eksekusi` (`Finished` dan `Cancelled` tidak ditawarkan ke Security) |
+
+Admin Plan tidak memakai driver; Security mengisinya saat membuat ticket. Koreksi Security pada plan ALL OPS tersimpan di ticket dan `Scan_Log` saja. Plan yang dibuat lewat tombol **Tambah plan** tetap tersimpan di sheet aplikasi.
+
+Setelah memasang `Code.gs`, jalankan fungsi `tesAdminPlan` sekali dari editor untuk memberi izin baca, lalu deploy versi baru.
+
 ## Cara pakai di lapangan
 
-**Admin**: tab Plan → pilih tanggal → **Tambah plan** (tanggal, jam, no plat, driver, barang, tujuan).
+**Admin**: tab Plan → pilih tanggal → **Tambah plan** (tanggal, jam, no plat, customer, No PO/DO, jenis transaksi, jenis truck).
 
 Tombol **Hapus** di tiap baris plan muncul selama truk belum mulai bongkar. Bila plan sudah punya ticket (status Waiting Bongkar), ticket-nya ikut dibatalkan (status `Dibatalkan`, baris tetap tersimpan di sheet sebagai arsip, nomor ticket tidak dipakai ulang). Setelah Start Loading, plan tidak bisa dihapus.
 
