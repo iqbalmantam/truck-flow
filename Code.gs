@@ -34,7 +34,7 @@ const MAX_ROWS_READ = 800;
 // Sumber Admin Plan: spreadsheet ALL OPS. HANYA DIBACA, aplikasi tidak pernah menulis ke sana.
 const SOURCE_PLAN = { id: '1sbUBbtZxS1wZRC0Mlzp_zJBVNjrykNY6FqW1kbBC7ls', sheet: 'Admin_Plan' };
 // Nomor kolom sumber (0-based): C=Aktivitas, D=Klien, F=ETA/ETD, H=Doc Number, Q=Tipe Truk, R=Nopol Planned, T=Windows Time, W=Status Eksekusi
-const SRC = { TRX: 2, CUST: 3, DATE: 5, PODO: 7, TRUCK: 16, PLAT: 17, TIME: 19, STATUS: 22 };
+const SRC = { TRX: 2, CUST: 3, DATE: 5, PODO: 7, ORIGIN: 8, TRUCK: 16, PLAT: 17, TIME: 19, STATUS: 22 };
 
 const SHEETS = { PLAN: 'Admin_Plan', TICKET: 'Tickets', LOG: 'Scan_Log' };
 
@@ -47,14 +47,14 @@ const ST = {
 };
 
 const HEADERS = {
-  Admin_Plan: ['No', 'Tanggal', 'Waktu', 'No_Plat', 'Driver', 'Jenis_Barang', 'Tujuan', 'Status_Plan', 'Created_At', 'Created_By', 'Jenis_Transaksi', 'Jenis_Truck', 'No_PoDo', 'Customer'],
-  Tickets: ['Ticket_ID', 'Plan_No', 'Tanggal', 'No_Plat', 'Driver', 'Jenis_Barang', 'Tujuan', 'Status', 'Created_By', 'Created_At', 'Updated_At', 'Notes', 'Start_At', 'Finish_At', 'Out_At', 'Dock', 'Jenis_Transaksi', 'Jenis_Truck', 'No_PoDo', 'Customer'],
+  Admin_Plan: ['No', 'Tanggal', 'Waktu', 'No_Plat', 'Driver', 'Jenis_Barang', 'Tujuan', 'Status_Plan', 'Created_At', 'Created_By', 'Jenis_Transaksi', 'Jenis_Truck', 'No_PoDo', 'Customer', 'Origin'],
+  Tickets: ['Ticket_ID', 'Plan_No', 'Tanggal', 'No_Plat', 'Driver', 'Jenis_Barang', 'Tujuan', 'Status', 'Created_By', 'Created_At', 'Updated_At', 'Notes', 'Start_At', 'Finish_At', 'Out_At', 'Dock', 'Jenis_Transaksi', 'Jenis_Truck', 'No_PoDo', 'Customer', 'Origin'],
   Scan_Log: ['Timestamp', 'Ticket_ID', 'No_Plat', 'Role', 'Status_Baru', 'Scanner_By', 'Keterangan']
 };
 
 // Indeks kolom (0-based) agar tidak ada "angka ajaib" tersebar di kode
-const P = { NO: 0, DATE: 1, TIME: 2, PLAT: 3, DRIVER: 4, GOODS: 5, DEST: 6, STATUS: 7, CREATED: 8, BY: 9, TRX: 10, TRUCK: 11, PODO: 12, CUST: 13 };
-const T = { ID: 0, PLAN: 1, DATE: 2, PLAT: 3, DRIVER: 4, GOODS: 5, DEST: 6, STATUS: 7, BY: 8, CREATED: 9, UPDATED: 10, NOTES: 11, START: 12, FINISH: 13, OUT: 14, DOCK: 15, TRX: 16, TRUCK: 17, PODO: 18, CUST: 19 };
+const P = { NO: 0, DATE: 1, TIME: 2, PLAT: 3, DRIVER: 4, GOODS: 5, DEST: 6, STATUS: 7, CREATED: 8, BY: 9, TRX: 10, TRUCK: 11, PODO: 12, CUST: 13, ORIGIN: 14 };
+const T = { ID: 0, PLAN: 1, DATE: 2, PLAT: 3, DRIVER: 4, GOODS: 5, DEST: 6, STATUS: 7, BY: 8, CREATED: 9, UPDATED: 10, NOTES: 11, START: 12, FINISH: 13, OUT: 14, DOCK: 15, TRX: 16, TRUCK: 17, PODO: 18, CUST: 19, ORIGIN: 20 };
 
 // Dock = pasangan pintu, slot 1..17 (12 depan + 5 belakang). Harus sama dengan DOCK_MAP di index.html / gudang.html.
 const DOCK_LABELS = ['1&2', '3&4', '5&6', '7&8', '9&10', '11&12', '13&14', '15&16', '17&18', '19&20', '21&22', '23&24',
@@ -225,8 +225,8 @@ function formatSheet_(sh, name) {
   // Kolom teks supaya tanggal/jam/plat TIDAK diubah Sheets menjadi tipe Date/angka.
   // (Ini penyebab klasik data kosong di aplikasi: objek Date tidak bisa dikirim ke browser.)
   const textCols = {
-    Admin_Plan: [P.DATE, P.TIME, P.PLAT, P.CREATED, P.PODO, P.CUST],
-    Tickets: [T.DATE, T.PLAT, T.CREATED, T.UPDATED, T.START, T.FINISH, T.OUT, T.PODO, T.CUST],
+    Admin_Plan: [P.DATE, P.TIME, P.PLAT, P.CREATED, P.PODO, P.CUST, P.ORIGIN],
+    Tickets: [T.DATE, T.PLAT, T.CREATED, T.UPDATED, T.START, T.FINISH, T.OUT, T.PODO, T.CUST, T.ORIGIN],
     Scan_Log: [0, 1, 2]
   }[name];
   textCols.forEach(function (c) {
@@ -328,7 +328,8 @@ function toPlan_(r) {
     jenisTransaksi: cellText_(v[P.TRX]),
     jenisTruck: cellText_(v[P.TRUCK]),
     noPoDo: cellText_(v[P.PODO]),
-    customer: cellText_(v[P.CUST])
+    customer: cellText_(v[P.CUST]),
+    origin: cellText_(v[P.ORIGIN])
   };
 }
 
@@ -355,7 +356,8 @@ function toTicket_(r) {
     jenisTransaksi: cellText_(v[T.TRX]),
     jenisTruck: cellText_(v[T.TRUCK]),
     noPoDo: cellText_(v[T.PODO]),
-    customer: cellText_(v[T.CUST])
+    customer: cellText_(v[T.CUST]),
+    origin: cellText_(v[T.ORIGIN])
   };
 }
 
@@ -396,7 +398,8 @@ function toSourcePlan_(v, tz) {
     jenisTransaksi: TRX_TYPES.filter(function (t) { return t.toLowerCase() === trx; })[0] || text(SRC.TRX),
     jenisTruck: text(SRC.TRUCK),
     noPoDo: text(SRC.PODO),
-    customer: text(SRC.CUST)
+    customer: text(SRC.CUST),
+    origin: text(SRC.ORIGIN)
   };
 }
 
@@ -569,6 +572,7 @@ function addPlan_(d, req) {
     noPlat: checkPlat_(d.noPlat),
     driver: '',
     customer: clean_(d.customer, 60, 'Customer', true),
+    origin: clean_(d.origin, 80, 'Origin', false),
     noPoDo: clean_(d.noPoDo, 40, 'No PO/DO', true),
     jenisTransaksi: oneOf_(d.jenisTransaksi, TRX_TYPES, 'Jenis transaksi'),
     jenisTruck: oneOf_(d.jenisTruck, TRUCK_TYPES, 'Jenis truck'),
@@ -590,7 +594,7 @@ function addPlan_(d, req) {
   plan.no = maxNo + 1;
   plan.statusPlan = 'Planned';
   sh.appendRow([plan.no, plan.tanggal, plan.waktu, plan.noPlat, plan.driver, plan.jenisBarang, plan.tujuan, 'Planned', nowStr_(), clean_(req.name, 40, '', false) || 'Admin',
-    plan.jenisTransaksi, plan.jenisTruck, plan.noPoDo, plan.customer]);
+    plan.jenisTransaksi, plan.jenisTruck, plan.noPoDo, plan.customer, plan.origin]);
   return plan;
 }
 
@@ -660,14 +664,14 @@ function createTicket_(data, createdBy, tickets) {
   sh.appendRow([
     id, data.planNo === '' ? '' : data.planNo, data.tanggal, data.noPlat, data.driver, data.jenisBarang, data.tujuan,
     ST.WAIT, createdBy, now, now, data.notes || '', '', '', '', '',
-    data.jenisTransaksi || '', data.jenisTruck || '', data.noPoDo || '', data.customer || ''
+    data.jenisTransaksi || '', data.jenisTruck || '', data.noPoDo || '', data.customer || '', data.origin || ''
   ]);
   log_(id, data.noPlat, 'security', ST.WAIT, createdBy, 'Ticket dibuat');
   return {
     ticketId: id, planNo: data.planNo, tanggal: data.tanggal, noPlat: data.noPlat, driver: data.driver,
     jenisBarang: data.jenisBarang, tujuan: data.tujuan, status: ST.WAIT, createdBy: createdBy,
     createdAt: now, updatedAt: now, notes: data.notes || '', startAt: '', finishAt: '', outAt: '', dock: 0,
-    jenisTransaksi: data.jenisTransaksi || '', jenisTruck: data.jenisTruck || '', noPoDo: data.noPoDo || '', customer: data.customer || ''
+    jenisTransaksi: data.jenisTransaksi || '', jenisTruck: data.jenisTruck || '', noPoDo: data.noPoDo || '', customer: data.customer || '', origin: data.origin || ''
   };
 }
 
@@ -680,10 +684,12 @@ function ticketFromPlan_(d, req) {
   if (plan.statusPlan === 'Cancelled') throw new UserError('Plan ini sudah dibatalkan Admin.');
   if (plan.statusPlan === 'Ticketed') throw new UserError('Ticket untuk plan ini sudah dibuat.');
 
-  // Security boleh mengoreksi No plat, Driver, Jenis transaksi, dan No PO/DO; field lain tetap milik Admin
+  // Security boleh mengoreksi No plat, Driver, Customer, Origin, Jenis transaksi, dan No PO/DO; field lain tetap milik Admin
   const edits = [];
   [
     { key: 'noPlat', col: P.PLAT, label: 'No plat', read: function () { return checkPlat_(d.noPlat); } },
+    { key: 'customer', col: P.CUST, label: 'Customer', read: function () { return clean_(d.customer, 60, 'Customer', true); } },
+    { key: 'origin', col: P.ORIGIN, label: 'Origin', read: function () { return clean_(d.origin, 80, 'Origin', false); } },
     { key: 'driver', col: P.DRIVER, label: 'Driver', read: function () { return clean_(d.driver, 60, 'Driver', true); } },
     { key: 'jenisTransaksi', col: P.TRX, label: 'Jenis transaksi', read: function () { return d.jenisTransaksi && d.jenisTransaksi === plan.jenisTransaksi ? plan.jenisTransaksi : oneOf_(d.jenisTransaksi, TRX_TYPES, 'Jenis transaksi'); } },
     { key: 'noPoDo', col: P.PODO, label: 'No PO/DO', read: function () { return clean_(d.noPoDo, 200, 'No PO/DO', !!plan.noPoDo); } }   // plan tanpa PO: boleh kosong
@@ -712,7 +718,7 @@ function ticketFromPlan_(d, req) {
   const ticket = createTicket_({
     planNo: plan.no, tanggal: plan.tanggal, noPlat: plan.noPlat, driver: plan.driver,
     jenisBarang: plan.jenisBarang, tujuan: plan.tujuan, notes: 'Dari Admin Plan',
-    jenisTransaksi: plan.jenisTransaksi, jenisTruck: plan.jenisTruck, noPoDo: plan.noPoDo, customer: plan.customer
+    jenisTransaksi: plan.jenisTransaksi, jenisTruck: plan.jenisTruck, noPoDo: plan.noPoDo, customer: plan.customer, origin: plan.origin
   }, by, tickets);
 
   if (hit) {   // hanya plan buatan aplikasi yang ditulis balik; ALL OPS tidak diubah
@@ -733,6 +739,7 @@ function ticketManual_(d, req) {
     noPlat: noPlat,
     driver: clean_(d.driver, 60, 'Driver', true),
     customer: clean_(d.customer, 60, 'Customer', true),
+    origin: clean_(d.origin, 80, 'Origin', false),
     noPoDo: clean_(d.noPoDo, 40, 'No PO/DO', true),
     jenisTransaksi: oneOf_(d.jenisTransaksi, TRX_TYPES, 'Jenis transaksi'),
     jenisTruck: oneOf_(d.jenisTruck, TRUCK_TYPES, 'Jenis truck'),

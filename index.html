@@ -684,7 +684,9 @@ html.live-full .livewrap{position:fixed;top:env(safe-area-inset-top);right:env(s
     </div>
     <label class="field"><span>No plat</span><input class="inp mono" id="pf-plat" required autocomplete="off" autocapitalize="characters" placeholder="B 1234 ABC" maxlength="14"></label>
     <label class="field" id="pf-driver-f"><span>Driver</span><input class="inp" id="pf-driver" required autocomplete="off" maxlength="60" placeholder="Nama driver"></label>
-    <label class="field"><span>Customer</span><input class="inp" id="pf-cust" required autocomplete="off" maxlength="60" placeholder="Nama customer" list="dlCust"><datalist id="dlCust"></datalist></label>
+    <label class="field"><span>Customer</span><select class="inp" id="pf-cust" required></select></label>
+    <label class="field" id="pf-cust-new-f" hidden><span>Nama customer baru</span><input class="inp" id="pf-cust-new" autocomplete="off" maxlength="60" placeholder="Nama customer"></label>
+    <label class="field"><span>Origin</span><input class="inp" id="pf-origin" autocomplete="off" maxlength="80" placeholder="Asal truk / lokasi muat (boleh kosong)"></label>
     <label class="field"><span>No PO/DO</span><input class="inp mono" id="pf-po" required autocomplete="off" maxlength="200" placeholder="Nomor PO atau DO"></label>
     <label class="field"><span>Jenis transaksi</span><select class="inp" id="pf-trx" required></select></label>
     <label class="field"><span>Jenis truck</span><select class="inp" id="pf-truck" required></select></label>
@@ -734,7 +736,7 @@ const TZ_OFFSET = '+07:00';    // WIB
 const TRX_TYPES = ['Inbound', 'Outbound'];
 const TRUCK_TYPES = ['Wingbox', 'Big Mama', '40 Feet Container', '20 Feet Container', 'Losbak', 'Tronton', 'Blind Van', 'CDD', 'CDE', 'Mobil Pribadi'];
 // Ringkasan muatan: plan baru memakai transaksi/truck/PO-DO, data lama tetap tampil barang → tujuan
-const tripInfo = x => x.jenisTransaksi ? [x.customer, x.jenisTransaksi, x.jenisTruck, x.noPoDo].filter(Boolean).join(' · ')
+const tripInfo = x => x.jenisTransaksi ? [x.customer, x.origin && 'Origin ' + x.origin, x.jenisTransaksi, x.jenisTruck, x.noPoDo].filter(Boolean).join(' · ')
   : (x.jenisBarang || x.tujuan ? (x.jenisBarang || '') + ' → ' + (x.tujuan || '') : '');
 const ST = { WAIT: 'Waiting Bongkar', LOADING: 'Sedang Bongkar', DONE: 'Selesai Bongkar', OUT: 'Truck Keluar', VOID: 'Dibatalkan' };
 
@@ -875,9 +877,9 @@ const Demo = (() => {
   const seed = () => {
     const d = todayStr();
     return { plans: [
-      { no: 1, tanggal: d, waktu: '08:00', noPlat: 'B 9051 KYA', driver: '', customer: 'PT Sinar Abadi', noPoDo: 'PO-0001', jenisTransaksi: 'Inbound', jenisTruck: 'Wingbox', statusPlan: 'Planned' },
-      { no: 2, tanggal: d, waktu: '09:30', noPlat: 'B 9372 TXC', driver: '', customer: 'PT Maju Jaya', noPoDo: 'DO-0002', jenisTransaksi: 'Outbound', jenisTruck: 'CDD', statusPlan: 'Planned' },
-      { no: 3, tanggal: d, waktu: '11:00', noPlat: 'F 8123 GH', driver: '', customer: 'CV Berkah', noPoDo: 'PO-0003', jenisTransaksi: 'Inbound', jenisTruck: '40 Feet Container', statusPlan: 'Planned' }
+      { no: 1, tanggal: d, waktu: '08:00', noPlat: 'B 9051 KYA', driver: '', customer: 'PT Sinar Abadi', origin: 'Cikarang', noPoDo: 'PO-0001', jenisTransaksi: 'Inbound', jenisTruck: 'Wingbox', statusPlan: 'Planned' },
+      { no: 2, tanggal: d, waktu: '09:30', noPlat: 'B 9372 TXC', driver: '', customer: 'PT Maju Jaya', origin: 'Gudang JDC', noPoDo: 'DO-0002', jenisTransaksi: 'Outbound', jenisTruck: 'CDD', statusPlan: 'Planned' },
+      { no: 3, tanggal: d, waktu: '11:00', noPlat: 'F 8123 GH', driver: '', customer: 'CV Berkah', origin: 'Surabaya', noPoDo: 'PO-0003', jenisTransaksi: 'Inbound', jenisTruck: '40 Feet Container', statusPlan: 'Planned' }
     ], tickets: [] };
   };
   let db; try { db = JSON.parse(store.get(KEY, 'null')); } catch (e) { db = null; }
@@ -908,7 +910,7 @@ const Demo = (() => {
   };
   const mkTicket = (d, by) => {
     const now = nowStr();
-    const t = { ticketId: nextId(), planNo: d.planNo, tanggal: d.tanggal, noPlat: d.noPlat, driver: d.driver, customer: d.customer || '', jenisBarang: d.jenisBarang,
+    const t = { ticketId: nextId(), planNo: d.planNo, tanggal: d.tanggal, noPlat: d.noPlat, driver: d.driver, customer: d.customer || '', origin: d.origin || '', jenisBarang: d.jenisBarang,
       tujuan: d.tujuan, noPoDo: d.noPoDo || '', jenisTransaksi: d.jenisTransaksi || '', jenisTruck: d.jenisTruck || '', status: ST.WAIT, createdBy: by, createdAt: now, updatedAt: now, notes: d.notes, startAt: '', finishAt: '', outAt: '', dock: 0 };
     db.tickets.push(t); return t;
   };
@@ -921,7 +923,7 @@ const Demo = (() => {
     }),
     addPlan(d, r) {
       const p = { tanggal: d.tanggal, waktu: d.waktu, noPlat: checkPlat(d.noPlat), driver: '',
-        customer: clean(d.customer, 60, 'Customer', 1), noPoDo: clean(d.noPoDo, 200, 'No PO/DO', 1), jenisTransaksi: oneOf(d.jenisTransaksi, TRX_TYPES, 'Jenis transaksi'),
+        customer: clean(d.customer, 60, 'Customer', 1), origin: clean(d.origin, 80, 'Origin', 0), noPoDo: clean(d.noPoDo, 200, 'No PO/DO', 1), jenisTransaksi: oneOf(d.jenisTransaksi, TRX_TYPES, 'Jenis transaksi'),
         jenisTruck: oneOf(d.jenisTruck, TRUCK_TYPES, 'Jenis truck'), jenisBarang: '', tujuan: '' };
       if (!/^\d{4}-\d{2}-\d{2}$/.test(p.tanggal || '')) fail('Tanggal tidak valid.');
       if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(p.waktu || '')) fail('Waktu tidak valid (format HH:mm).');
@@ -951,6 +953,8 @@ const Demo = (() => {
       const edit = {};
       if (d.noPlat !== undefined) edit.noPlat = checkPlat(d.noPlat);
       if (d.driver !== undefined) edit.driver = clean(d.driver, 60, 'Driver', 1);
+      if (d.customer !== undefined) edit.customer = clean(d.customer, 60, 'Customer', 1);
+      if (d.origin !== undefined) edit.origin = clean(d.origin, 80, 'Origin', 0);
       if (d.jenisTransaksi !== undefined) edit.jenisTransaksi = oneOf(d.jenisTransaksi, TRX_TYPES, 'Jenis transaksi');
       if (d.noPoDo !== undefined) edit.noPoDo = clean(d.noPoDo, 200, 'No PO/DO', !!p.noPoDo);
       const diubah = Object.keys(edit).filter(k => edit[k] !== p[k]);
@@ -961,12 +965,12 @@ const Demo = (() => {
       }
       const dup = active(v.noPlat);
       if (dup) fail('Truk ' + v.noPlat + ' masih punya ticket aktif (' + dup.ticketId + ', ' + dup.status + ').');
-      const t = mkTicket({ planNo: p.no, tanggal: p.tanggal, noPlat: v.noPlat, driver: v.driver, customer: p.customer, jenisBarang: p.jenisBarang, tujuan: p.tujuan, noPoDo: v.noPoDo, jenisTransaksi: v.jenisTransaksi, jenisTruck: p.jenisTruck, notes: 'Dari Admin Plan' }, r.name || 'Security');
+      const t = mkTicket({ planNo: p.no, tanggal: p.tanggal, noPlat: v.noPlat, driver: v.driver, customer: v.customer, origin: v.origin, jenisBarang: p.jenisBarang, tujuan: p.tujuan, noPoDo: v.noPoDo, jenisTransaksi: v.jenisTransaksi, jenisTruck: p.jenisTruck, notes: 'Dari Admin Plan' }, r.name || 'Security');
       Object.assign(p, edit); p.statusPlan = 'Ticketed'; save(); return { ...t, diubah };
     },
     ticketManual(d, r) {
       const noPlat = checkPlat(d.noPlat);
-      const x = { planNo: '', tanggal: todayStr(), noPlat, driver: clean(d.driver, 60, 'Driver', 1), customer: clean(d.customer, 60, 'Customer', 1),
+      const x = { planNo: '', tanggal: todayStr(), noPlat, driver: clean(d.driver, 60, 'Driver', 1), customer: clean(d.customer, 60, 'Customer', 1), origin: clean(d.origin, 80, 'Origin', 0),
         noPoDo: clean(d.noPoDo, 200, 'No PO/DO', 1), jenisTransaksi: oneOf(d.jenisTransaksi, TRX_TYPES, 'Jenis transaksi'),
         jenisTruck: oneOf(d.jenisTruck, TRUCK_TYPES, 'Jenis truck'), jenisBarang: '', tujuan: '', notes: 'Dibuat manual (tidak ada di plan)' };
       if (db.plans.find(p => p.statusPlan === 'Planned' && p.tanggal === x.tanggal && normPlat(p.noPlat) === normPlat(noPlat)))
@@ -1312,7 +1316,7 @@ function openTicket(t, fresh) {
       <div class="pass-band"></div>
       <div class="pass-top"><b>Gate pass TRCM</b><small>${esc(String(t.createdAt).slice(0, 16))}</small></div>
       <div class="pass-plate">${plate(t.noPlat, 'xl')}</div>
-      <dl><div><dt>Driver</dt><dd>${esc(t.driver)}</dd></div>${t.customer ? `<div><dt>Customer</dt><dd>${esc(t.customer)}</dd></div>` : ''}${t.jenisTransaksi
+      <dl><div><dt>Driver</dt><dd>${esc(t.driver)}</dd></div>${t.customer ? `<div><dt>Customer</dt><dd>${esc(t.customer)}</dd></div>` : ''}${t.origin ? `<div><dt>Origin</dt><dd>${esc(t.origin)}</dd></div>` : ''}${t.jenisTransaksi
         ? `<div><dt>Jenis transaksi</dt><dd>${esc(t.jenisTransaksi)}</dd></div><div><dt>Jenis truck</dt><dd>${esc(t.jenisTruck)}</dd></div><div><dt>No PO/DO</dt><dd>${esc(t.noPoDo)}</dd></div>`
         : `<div><dt>Jenis barang</dt><dd>${esc(t.jenisBarang)}</dd></div><div><dt>Tujuan</dt><dd>${esc(t.tujuan)}</dd></div>`}${t.dock ? `<div><dt>Dock</dt><dd>${esc(dockFull(t.dock))}</dd></div>` : ''}<div><dt>Sumber</dt><dd>${t.planNo !== '' && t.planNo != null ? (isNaN(Number(t.planNo)) ? 'Admin Plan ALL OPS' : 'Plan No ' + esc(t.planNo)) : 'Manual'}</dd></div></dl>
       <div class="perf"></div>
@@ -1696,6 +1700,11 @@ document.addEventListener('change', e => {
 });
 $('#pf-plat').addEventListener('input', manualHint);
 $('#formPlan').addEventListener('input', e => e.target.removeAttribute('aria-invalid'));
+$('#pf-cust').addEventListener('change', () => {
+  const baru = $('#pf-cust').value === CUST_OTHER;
+  $('#pf-cust-new-f').hidden = !baru;
+  if (baru) $('#pf-cust-new').focus();
+});
 document.addEventListener('blur', e => {
   if (e.target.id === 'pf-plat') e.target.value = fmtPlat(e.target.value) || e.target.value.toUpperCase();
 }, true);
@@ -1705,6 +1714,14 @@ $('#dlgCam').addEventListener('close', () => { if (cam) closeCam(); });
    fromPlan: hanya No plat, Driver, Jenis transaksi, dan No PO/DO yang boleh diubah. */
 let manualMode = false, fromPlan = null;
 const planBtnText = () => fromPlan || manualMode ? 'Buat ticket' : 'Simpan plan';
+const CUST_OTHER = '__baru__';
+function fillCustomers(current) {
+  const list = [...new Set([...S.data.plans, ...S.data.tickets].map(x => x.customer).concat(current || '').filter(Boolean))].sort((a, b) => a.localeCompare(b, 'id'));
+  $('#pf-cust').innerHTML = `<option value="" disabled selected>Pilih customer</option>` + list.map(v => `<option>${esc(v)}</option>`).join('') + `<option value="${CUST_OTHER}">+ Customer lain…</option>`;
+  $('#pf-cust').value = current || '';
+  $('#pf-cust-new-f').hidden = true; $('#pf-cust-new').value = '';
+}
+const custValue = () => ($('#pf-cust').value === CUST_OTHER ? $('#pf-cust-new').value : $('#pf-cust').value).trim();
 function openPlanForm(manual, plan) {
   manualMode = manual; fromPlan = plan || null;
   const now = new Date(nowMs() + 7 * 3600e3).toISOString();   // WIB
@@ -1717,23 +1734,23 @@ function openPlanForm(manual, plan) {
   [['#pf-trx', TRX_TYPES, 'Pilih jenis transaksi'], ['#pf-truck', TRUCK_TYPES, 'Pilih jenis truck']].forEach(([id, list, ph]) => {
     $(id).innerHTML = `<option value="" disabled selected>${ph}</option>` + list.map(v => `<option>${esc(v)}</option>`).join('');
   });
-  $('#dlCust').innerHTML = [...new Set([...S.data.plans, ...S.data.tickets].map(x => x.customer).filter(Boolean))].map(v => `<option value="${esc(v)}">`).join('');
+  fillCustomers(plan && plan.customer);
   $('#pf-plat').disabled = false;
   $('#pf-po').required = !(plan && !plan.noPoDo);
   $('#pf-driver-f').hidden = !manual && !plan;                  // Admin Plan tidak memakai driver
-  $('#pf-cust').disabled = $('#pf-truck').disabled = !!plan;
+  $('#pf-truck').disabled = !!plan;
   if (plan) {
     $('#pf-date').disabled = $('#pf-time').disabled = true;
     // isi Nopol Planned yang bukan plat (mis. OUT-ECOLAB-01) tidak diisikan ke form
-    [['date', plan.tanggal], ['time', plan.waktu], ['plat', isPlat(plan.noPlat) ? plan.noPlat : ''], ['driver', plan.driver], ['cust', plan.customer], ['po', plan.noPoDo], ['trx', plan.jenisTransaksi], ['truck', plan.jenisTruck]]
+    [['date', plan.tanggal], ['time', plan.waktu], ['plat', isPlat(plan.noPlat) ? plan.noPlat : ''], ['driver', plan.driver], ['cust', plan.customer], ['origin', plan.origin], ['po', plan.noPoDo], ['trx', plan.jenisTransaksi], ['truck', plan.jenisTruck]]
       .forEach(([id, v]) => {
         const el = $('#pf-' + id);
         if (v && el.tagName === 'SELECT' && ![...el.options].some(o => o.value === v)) el.add(new Option(v));   // tipe dari ALL OPS
-        el.value = v || '';
+        if (id !== 'cust') el.value = v || '';
       });
     dateHint();
     const kosong = [!isPlat(plan.noPlat) && 'No plat' + (plan.noPlat ? ' (di plan tertulis ' + plan.noPlat + ')' : ''), !plan.noPoDo && 'No PO/DO (boleh dikosongkan)'].filter(Boolean);
-    $('#manualHint').innerHTML = `<span>${kosong.length ? 'Belum ada di plan, lengkapi: ' + esc(kosong.join(', ')) + '.' : 'Cek data dari Admin. Yang bisa diubah: No plat, Driver, Jenis transaksi, No PO/DO.'}</span>`;
+    $('#manualHint').innerHTML = `<span>${kosong.length ? 'Belum ada di plan, lengkapi: ' + esc(kosong.join(', ')) + '.' : 'Cek data dari Admin. Yang bisa diubah: No plat, Driver, Customer, Origin, Jenis transaksi, No PO/DO.'}</span>`;
     $('#manualHint').hidden = false;
   }
   $('#dlgPlanT').textContent = plan ? 'Buat ticket dari plan' : manual ? 'Buat ticket manual' : 'Tambah appointment';
@@ -1755,9 +1772,9 @@ const OLD_BACKEND = 'Backend Apps Script belum diperbarui. Pasang Code.gs terbar
 async function submitPlan() {
   if (fromPlan) return submitFromPlan();
   const err = $('#planErr'), btn = $('#planSubmit'), manual = manualMode;
-  const payload = { tanggal: $('#pf-date').value, waktu: $('#pf-time').value, noPlat: $('#pf-plat').value, driver: $('#pf-driver').value, customer: $('#pf-cust').value, noPoDo: $('#pf-po').value, jenisTransaksi: $('#pf-trx').value, jenisTruck: $('#pf-truck').value };
+  const payload = { tanggal: $('#pf-date').value, waktu: $('#pf-time').value, noPlat: $('#pf-plat').value, driver: $('#pf-driver').value, customer: custValue(), origin: $('#pf-origin').value.trim(), noPoDo: $('#pf-po').value, jenisTransaksi: $('#pf-trx').value, jenisTruck: $('#pf-truck').value };
   const need = [['pf-date', 'Tanggal', payload.tanggal], ['pf-time', 'Waktu', payload.waktu], ['pf-plat', 'No plat', payload.noPlat.trim()], ...(manual ? [['pf-driver', 'Driver', payload.driver.trim()]] : []),
-    ['pf-cust', 'Customer', payload.customer.trim()], ['pf-po', 'No PO/DO', payload.noPoDo.trim()], ['pf-trx', 'Jenis transaksi', payload.jenisTransaksi], ['pf-truck', 'Jenis truck', payload.jenisTruck]];
+    ['pf-cust', 'Customer', payload.customer], ['pf-po', 'No PO/DO', payload.noPoDo.trim()], ['pf-trx', 'Jenis transaksi', payload.jenisTransaksi], ['pf-truck', 'Jenis truck', payload.jenisTruck]];
   need.forEach(([id, , v]) => $('#' + id).setAttribute('aria-invalid', v ? 'false' : 'true'));
   const miss = need.filter(n => !n[2]);
   if (miss.length) { err.textContent = 'Lengkapi: ' + miss.map(n => n[1]).join(', ') + '.'; err.hidden = false; $('#' + miss[0][0]).focus(); return; }
@@ -1778,18 +1795,18 @@ async function submitPlan() {
 
 async function submitFromPlan() {
   const err = $('#planErr'), btn = $('#planSubmit'), plan = fromPlan;
-  const payload = { no: plan.no, noPlat: fmtPlat($('#pf-plat').value) || $('#pf-plat').value.trim(), driver: $('#pf-driver').value.trim(), jenisTransaksi: $('#pf-trx').value, noPoDo: $('#pf-po').value.trim() };
-  const need = [['pf-plat', 'No plat', payload.noPlat], ['pf-driver', 'Driver', payload.driver], ...(plan.noPoDo ? [['pf-po', 'No PO/DO', payload.noPoDo]] : []), ['pf-trx', 'Jenis transaksi', payload.jenisTransaksi]];
+  const payload = { no: plan.no, noPlat: fmtPlat($('#pf-plat').value) || $('#pf-plat').value.trim(), driver: $('#pf-driver').value.trim(), customer: custValue(), origin: $('#pf-origin').value.trim(), jenisTransaksi: $('#pf-trx').value, noPoDo: $('#pf-po').value.trim() };
+  const need = [['pf-plat', 'No plat', payload.noPlat], ['pf-driver', 'Driver', payload.driver], ['pf-cust', 'Customer', payload.customer], ...(plan.noPoDo ? [['pf-po', 'No PO/DO', payload.noPoDo]] : []), ['pf-trx', 'Jenis transaksi', payload.jenisTransaksi]];
   need.forEach(([id, , v]) => $('#' + id).setAttribute('aria-invalid', v ? 'false' : 'true'));
   const miss = need.filter(n => !n[2]);
   if (miss.length) { err.textContent = 'Lengkapi: ' + miss.map(n => n[1]).join(', ') + '.'; err.hidden = false; $('#' + miss[0][0]).focus(); return; }
-  const changed = ['driver', 'jenisTransaksi', 'noPoDo'].some(k => payload[k] !== (plan[k] || ''));
+  const changed = ['driver', 'customer', 'origin', 'jenisTransaksi', 'noPoDo'].some(k => payload[k] !== (plan[k] || ''));
   const platChanged = normPlat(payload.noPlat) !== normPlat(plan.noPlat);
   err.hidden = true; btn.disabled = true; btn.innerHTML = '<span class="spin"></span>Menyimpan…'; S.busy = true;
   try {
     const t = await api('ticketFromPlan', payload);
     $('#dlgPlan').close();
-    Object.assign(plan, { noPlat: t.noPlat, driver: t.driver, jenisTransaksi: t.jenisTransaksi, noPoDo: t.noPoDo });
+    Object.assign(plan, { noPlat: t.noPlat, driver: t.driver, customer: t.customer, origin: t.origin, jenisTransaksi: t.jenisTransaksi, noPoDo: t.noPoDo });
     mergeTicket(t); refresh(); openTicket(t, true); beep(true);
     if ((changed && t.diubah === undefined) || (platChanged && normPlat(t.noPlat) !== normPlat(payload.noPlat))) toast('Perubahan belum tersimpan. ' + OLD_BACKEND, true);
     loadData();

@@ -120,6 +120,8 @@ Admin Plan tidak memakai driver; Security mengisinya saat membuat ticket. Koreks
 
 Jalankan fungsi `aktifkanSalinOtomatis` sekali. Seluruh isi `Admin_Plan` ALL OPS disalin ke sheet `Admin_Plan_OPS`: langsung saat diedit orang, dan paling lambat sekitar 1 menit untuk perubahan lain. Jangan mengedit sheet salinan karena akan tertimpa.
 
+Customer dipilih dari dropdown (daftar diambil dari plan dan ticket; pilih **+ Customer lain…** untuk mengetik nama baru). Origin diambil dari kolom Origin (I) ALL OPS dan boleh dikoreksi Security. Kolom `Origin` ditambahkan otomatis di akhir sheet `Admin_Plan` dan `Tickets` saat Code.gs terbaru pertama kali jalan.
+
 Bila plan belum punya plat, Security mengisinya saat membuat ticket. Bila belum punya No PO/DO, boleh dikosongkan.
 
 Setelah memasang `Code.gs`, jalankan fungsi `tesAdminPlan` sekali dari editor untuk memberi izin baca, lalu deploy versi baru.
