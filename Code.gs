@@ -684,11 +684,12 @@ function ticketFromPlan_(d, req) {
   if (plan.statusPlan === 'Cancelled') throw new UserError('Plan ini sudah dibatalkan Admin.');
   if (plan.statusPlan === 'Ticketed') throw new UserError('Ticket untuk plan ini sudah dibuat.');
 
-  // Security boleh mengoreksi No plat, Driver, Customer, Origin, Jenis transaksi, dan No PO/DO; field lain tetap milik Admin
+  // Security boleh mengoreksi No plat, Driver, Customer, Origin, Jenis transaksi, Jenis truck, dan No PO/DO; field lain tetap milik Admin
   const edits = [];
   [
     { key: 'noPlat', col: P.PLAT, label: 'No plat', read: function () { return checkPlat_(d.noPlat); } },
     { key: 'customer', col: P.CUST, label: 'Customer', read: function () { return clean_(d.customer, 60, 'Customer', true); } },
+    { key: 'jenisTruck', col: P.TRUCK, label: 'Jenis truck', read: function () { return d.jenisTruck && d.jenisTruck === plan.jenisTruck ? plan.jenisTruck : oneOf_(d.jenisTruck, TRUCK_TYPES, 'Jenis truck'); } },
     { key: 'origin', col: P.ORIGIN, label: 'Origin', read: function () { return clean_(d.origin, 80, 'Origin', false); } },
     { key: 'driver', col: P.DRIVER, label: 'Driver', read: function () { return clean_(d.driver, 60, 'Driver', true); } },
     { key: 'jenisTransaksi', col: P.TRX, label: 'Jenis transaksi', read: function () { return d.jenisTransaksi && d.jenisTransaksi === plan.jenisTransaksi ? plan.jenisTransaksi : oneOf_(d.jenisTransaksi, TRX_TYPES, 'Jenis transaksi'); } },
