@@ -995,7 +995,7 @@ const Demo = (() => {
       if (t.status !== a.from) fail('Ticket berstatus "' + t.status + '". ' + a.title + ' butuh status "' + a.from + '".');
       let dock = 0;
       if (d.type === 'start') {
-        const used = {}; db.tickets.forEach(x => { if (x.dock > 0 && (x.status === ST.LOADING || x.status === ST.DONE)) used[x.dock] = x.noPlat; });
+        const used = {}; db.tickets.forEach(x => { if (x.dock > 0 && x.status === ST.LOADING) used[x.dock] = x.noPlat; });
         const want = d.dock ? Number(d.dock) : 0;
         if (want) {
           if (!(want >= 1 && want <= DOCK_COUNT) || want !== Math.floor(want)) fail('Dock tidak valid.');
@@ -1003,7 +1003,7 @@ const Demo = (() => {
           dock = want;
         } else {
           for (let n = 1; n <= DOCK_COUNT; n++) if (!used[n]) { dock = n; break; }
-          if (!dock) fail('Semua dock penuh. Truck Out dulu truk yang sudah selesai bongkar.');
+          if (!dock) fail('Semua dock penuh. Tunggu ada truk yang selesai bongkar.');
         }
       }
       const now = nowStr(); t.status = a.to; t.updatedAt = now;
@@ -1172,10 +1172,10 @@ function ticketCard(t) {
     <div class="tk-time">${time}</div></button>`;
 }
 
-// Dock yang sedang dipakai truk (Sedang/Selesai Bongkar) -> { nomorSlot: noPlat }
+// Dock yang sedang dipakai truk (Sedang Bongkar; truk selesai bongkar sudah pindah ke parkiran) -> { nomorSlot: noPlat }
 function usedDocks() {
   const u = {};
-  S.data.tickets.forEach(t => { if (t.dock > 0 && (t.status === ST.LOADING || t.status === ST.DONE)) u[t.dock] = t.noPlat; });
+  S.data.tickets.forEach(t => { if (t.dock > 0 && t.status === ST.LOADING) u[t.dock] = t.noPlat; });
   return u;
 }
 const dockSlots = () => DOCK_MAP.map((_, i) => dockInfo(i + 1));

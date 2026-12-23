@@ -804,7 +804,7 @@ function scan_(d, req) {
   if (d.type === 'start') {
     const used = {};
     rows.map(toTicket_).forEach(function (x) {
-      if (x.dock > 0 && (x.status === ST.LOADING || x.status === ST.DONE)) used[x.dock] = x.noPlat;
+      if (x.dock > 0 && x.status === ST.LOADING) used[x.dock] = x.noPlat;   // selesai bongkar = truk sudah keluar dari dock
     });
     const want = d.dock === undefined || d.dock === '' || d.dock === null ? 0 : Number(d.dock);
     if (want) {
@@ -813,7 +813,7 @@ function scan_(d, req) {
       dock = want;
     } else {
       for (let n = 1; n <= DOCK_COUNT; n++) { if (!used[n]) { dock = n; break; } }
-      if (!dock) throw new UserError('Semua dock penuh. Truck Out dulu truk yang sudah selesai bongkar.');
+      if (!dock) throw new UserError('Semua dock penuh. Tunggu ada truk yang selesai bongkar.');
     }
   }
 
