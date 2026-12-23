@@ -416,7 +416,17 @@ function sourcePlans_() {
   const last = sh.getLastRow();
   if (last < 2) return [];
   const tz = ss.getSpreadsheetTimeZone();
-  return sh.getRange(2, 1, last - 1, SRC.STATUS + 1).getValues()
+  // Baca kolom tanggal saja dulu, lalu hanya blok baris yang tanggalnya masuk jendela dashboard (bukan semua ±2.800 baris).
+  // Nomor urut kunci plan dihitung per tanggal, jadi kunci tidak berubah.
+  const from = daysAgoStr_(DAYS_BACK);
+  const dates = sh.getRange(2, SRC.DATE + 1, last - 1, 1).getValues();
+  let lo = 0, hi = -1;
+  dates.forEach(function (r, i) {
+    const d = srcDate_(r[0], tz);
+    if (d && d >= from) { if (hi < 0) lo = i; hi = i; }
+  });
+  if (hi < 0) return [];
+  return sh.getRange(2 + lo, 1, hi - lo + 1, SRC.STATUS + 1).getValues()
     .map(function (v) { return toSourcePlan_(v, tz); })
     .filter(function (p) { return p.tanggal && p.customer; })
     .map(setPlanKey_({}));
