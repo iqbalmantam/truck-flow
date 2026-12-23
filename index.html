@@ -1564,11 +1564,13 @@ VIEWS.ticket = {
   },
   refresh() {
     const f = normPlat(S.filter), q = S.filter.trim().toLowerCase();
-    const L = S.data.plans.filter(p => p.statusPlan === 'Planned' && p.tanggal <= S.data.today)
+    const today = S.data.today, besok = today ? shiftDate(today, 1) : '';
+    const rank = p => p.tanggal === today ? 0 : p.tanggal === besok ? 1 : 2;
+    const L = S.data.plans.filter(p => p.statusPlan === 'Planned' && p.tanggal <= besok)
       .filter(p => !q || normPlat(p.noPlat).includes(f) && f || p.driver.toLowerCase().includes(q) || (p.noPoDo || '').toLowerCase().includes(q) || (p.customer || '').toLowerCase().includes(q))
-      .sort((a, b) => b.tanggal.localeCompare(a.tanggal) || a.waktu.localeCompare(b.waktu));   // hari ini paling atas
+      .sort((a, b) => rank(a) - rank(b) || b.tanggal.localeCompare(a.tanggal) || a.waktu.localeCompare(b.waktu));   // hari ini, besok, lalu yang lewat
     $('#pendingPlans').innerHTML = L.length ? L.map(p => `<div class="q-item">
-        <div class="q-i">${plate(p.noPlat)}<small>${p.tanggal !== S.data.today ? esc(p.tanggal) + ' · ' : ''}${[p.waktu, p.driver, tripInfo(p)].filter(Boolean).map(esc).join(' · ')}</small></div>
+        <div class="q-i">${plate(p.noPlat)}<small>${p.tanggal === besok ? '<span class="badge b-blue">Besok</span> ' : p.tanggal !== today ? esc(p.tanggal) + ' · ' : ''}${[p.waktu, p.driver, tripInfo(p)].filter(Boolean).map(esc).join(' · ')}</small></div>
         <button class="btn btn-green btn-sm" data-act="mk-ticket" data-no="${esc(p.no)}">${icon('ticket')}Buat</button></div>`).join('')
       : `<div class="empty">${icon('check')}${S.filter ? '<b>Tidak ada plan yang cocok</b><span>Periksa ejaan no plat atau customer.</span>' : '<b>Semua plan sudah punya ticket</b><span>Truk datang tanpa plan? Buat ticket manual di bawah.</span>'}</div>`;
   }
