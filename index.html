@@ -308,6 +308,9 @@ select.inp[aria-invalid="true"],.inp[aria-invalid="true"]{border-color:var(--red
 .q-h{display:flex;justify-content:space-between;align-items:baseline;margin:20px 0 6px}
 .q-h h3{font-family:var(--fd);font-size:22px}
 .q-h span{font-size:13px;color:var(--muted)}
+#scanPreview:empty{display:none}
+.scan-pv{display:grid;gap:3px;justify-items:start;margin-top:10px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--panel2,var(--bg))}
+.scan-pv span{color:var(--muted);font-size:13px;line-height:1.3}.scan-pv em{font-style:normal;font-size:13px;font-weight:600}
 .q-item{display:flex;gap:10px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
 .q-item .q-i{flex:1;min-width:0;line-height:1.3}
 .q-item .q-i small{display:block;color:var(--muted);font-size:13px;line-height:1.3;margin-top:3px}
@@ -773,8 +776,8 @@ const dockInfo = n => { const d = DOCK_MAP[n - 1]; return d ? { n, loc: d[0], ga
 const dockName = n => { const d = dockInfo(n); return d ? (d.loc === 'depan' ? 'Depan ' : 'Belakang ') + d.label : String(n); };
 const dockFull = n => { const d = dockInfo(n); return d ? `${LOC[d.loc]} · Gate ${d.gate} · ${d.label}` : String(n); };
 const SCAN = {
-  start:    { n: 3, color: 'orange', title: 'Start Loading',  verb: 'Mulai bongkar',   from: ST.WAIT,    to: ST.LOADING, icon: 'play',  hint: 'Scan ticket truk yang mulai dibongkar.' },
-  finish:   { n: 4, color: 'teal',   title: 'Finish Loading', verb: 'Selesai bongkar', from: ST.LOADING, to: ST.DONE,    icon: 'check', hint: 'Scan ticket truk yang selesai dibongkar.' },
+  start:    { n: 3, color: 'orange', title: 'Start Loading',  verb: 'Mulai bongkar / muat',   from: ST.WAIT,    to: ST.LOADING, icon: 'play',  hint: 'Scan ticket truk yang mulai bongkar (Inbound) atau muat (Outbound).' },
+  finish:   { n: 4, color: 'teal',   title: 'Finish Loading', verb: 'Selesai bongkar / muat', from: ST.LOADING, to: ST.DONE,    icon: 'check', hint: 'Scan ticket truk yang selesai bongkar (Inbound) atau muat (Outbound).' },
   truckout: { n: 5, color: 'purple', title: 'Truck Out',      verb: 'Truk keluar',     from: ST.DONE,    to: ST.OUT,     icon: 'exit',  hint: 'Scan ticket di gerbang saat truk keluar.' }
 };
 
@@ -790,6 +793,13 @@ function fmtPlat(s) {
 }
 const isPlat = s => /^[A-Z]{1,2}\d{1,4}[A-Z]{0,3}$/.test(String(s || '').replace(/ /g, ''));
 const plate = (s, cls = '') => `<span class="plate ${cls}${isPlat(s) ? '' : ' ph'}" title="No plat ${esc(s || 'belum ada')}">${esc(s || 'Tanpa plat')}</span>`;
+// Inbound = bongkar (barang masuk), Outbound = muat (barang keluar)
+const trxKind = t => t && t.jenisTransaksi === 'Outbound' ? { name: 'Outbound', act: 'muat', cls: 'b-purple' } : t && t.jenisTransaksi === 'Inbound' ? { name: 'Inbound', act: 'bongkar', cls: 'b-blue' } : null;
+const trxBadge = t => { const k = trxKind(t); return k ? `<span class="badge ${k.cls}">${k.name} · ${cap(k.act)}</span>` : ''; };
+const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+const actWord = (t, fallback) => (trxKind(t) || { act: fallback || 'bongkar' }).act;
+const scanLabel = (type, t) => ({ start: 'Mulai ', finish: 'Selesai ', truckout: 'Truk keluar' }[type] + (type === 'truckout' ? '' : actWord(t)));
+const tripDetail = t => [t.customer, t.origin && 'Origin ' + t.origin, t.jenisTruck, t.noPoDo].filter(Boolean).join(' · ');
 const badge = st => { const m = STATUS[st] || { k: 'gray', i: 'clock' }; return `<span class="badge b-${m.k}">${icon(m.i)}${esc(st)}</span>`; };
 const store = {
   get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : v; } catch (e) { return d; } },
@@ -1168,7 +1178,7 @@ function ticketCard(t) {
   else time = `${icon('clock')}${fmtDur(nowMs() - parseTs(t.updatedAt))} di status ini`;
   return `<button class="tk c-${m.k}${freshIds.has(t.ticketId) ? ' fresh' : ''}" data-act="open-ticket" data-id="${esc(t.ticketId)}">
     <div class="tk-top">${plate(t.noPlat)}<span class="tk-id">${t.dock ? 'Dock ' + dockName(t.dock) + ' · ' : ''}${esc(t.ticketId.slice(-13))}</span></div>
-    <div class="tk-in"><strong>${esc(t.driver)}</strong> <span>${esc(tripInfo(t))}</span></div>
+    <div class="tk-in">${trxBadge(t)} <strong>${esc(t.driver)}</strong> <span>${esc(tripInfo(t))}</span></div>
     <div class="tk-time">${time}</div></button>`;
 }
 
@@ -1230,6 +1240,7 @@ function scanPanel(type) {
         <input class="inp" id="code" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go" placeholder="Scan atau ketik TKT-…">
         <button type="button" class="ibtn" data-act="scan-cam" data-type="${type}" aria-label="Buka kamera untuk scan">${icon('camera')}</button>
       </div>
+      <div id="scanPreview" aria-live="polite"></div>
       ${type === 'start' ? dockPicker() : ''}
       <button type="submit" class="btn btn-${a.color} btn-block" id="scanBtn" style="margin-top:12px">${icon(a.icon)}${a.verb}</button>
     </form>
@@ -1237,12 +1248,18 @@ function scanPanel(type) {
   </section>`;
 }
 
+function scanPreview() {
+  const box = $('#scanPreview'), inp = $('#code'); if (!box || !inp) return;
+  const c = inp.value.trim().toUpperCase(), n = normPlat(c), a = SCAN[S.scanType];
+  const t = c.length >= 3 && S.data.tickets.find(x => x.status === a.from && (x.ticketId.toUpperCase() === c || normPlat(x.noPlat) === n));
+  box.innerHTML = t ? `<div class="scan-pv">${trxBadge(t)}<b>${esc(t.customer || '-')}</b><span>${esc([t.origin && 'Origin ' + t.origin, t.jenisTruck, t.noPoDo, t.driver && 'Driver ' + t.driver].filter(Boolean).join(' · '))}</span>${trxKind(t) ? `<em>${trxKind(t).act === 'muat' ? 'Truk akan memuat barang keluar' : 'Truk akan membongkar barang masuk'}</em>` : ''}</div>` : '';
+}
 function queueHTML(status, title, type) {
   const L = S.data.tickets.filter(t => t.status === status).sort((a, b) => parseTs(a.updatedAt) - parseTs(b.updatedAt));
   const items = L.length ? L.map(t => `<div class="q-item">
-      <div class="q-i">${plate(t.noPlat)}<small>${esc(t.ticketId)} · ${esc(t.driver)} · ${fmtDur(nowMs() - parseTs(t.updatedAt))}</small></div>
+      <div class="q-i">${plate(t.noPlat)} ${trxBadge(t)}<small>${esc(t.ticketId)} · ${esc(t.driver)} · ${fmtDur(nowMs() - parseTs(t.updatedAt))}</small>${tripDetail(t) ? `<small>${esc(tripDetail(t))}</small>` : ''}</div>
       <button class="btn btn-ghost btn-sm" data-act="pick-code" data-code="${esc(t.ticketId)}">Pilih</button></div>`).join('')
-    : `<div class="empty">${icon('check')}<b>${status === ST.WAIT ? 'Belum ada truk menunggu bongkar' : status === ST.LOADING ? 'Belum ada truk yang sedang bongkar' : 'Belum ada truk selesai bongkar'}</b><span>${status === ST.WAIT ? 'Truk muncul di sini setelah Security membuat ticket.' : status === ST.LOADING ? 'Truk muncul di sini setelah Start Loading.' : 'Truk muncul di sini setelah Finish Loading.'}</span></div>`;
+    : `<div class="empty">${icon('check')}<b>${status === ST.WAIT ? 'Belum ada truk menunggu bongkar / muat' : status === ST.LOADING ? 'Belum ada truk yang sedang bongkar / muat' : 'Belum ada truk selesai bongkar / muat'}</b><span>${status === ST.WAIT ? 'Truk muncul di sini setelah Security membuat ticket.' : status === ST.LOADING ? 'Truk muncul di sini setelah Start Loading.' : 'Truk muncul di sini setelah Finish Loading.'}</span></div>`;
   return `<div class="q-h"><h3>${title}</h3><span>${L.length} truk</span></div>${items}`;
 }
 
@@ -1251,7 +1268,7 @@ function showScanResult(res) {
   if (res.ok) {
     const t = res.t;
     box.innerHTML = `<div class="result ok"><div class="result-top">${icon('check')}Berhasil: ${esc(res.label)}</div>
-      <div class="result-body">${plate(t.noPlat)}<span class="mono">${esc(t.ticketId)}</span>${badge(t.status)}${t.dock ? `<span class="mono">Dock ${dockName(t.dock)}</span>` : ''}<span class="muted">${esc(clock(t.updatedAt))} WIB</span></div></div>`;
+      <div class="result-body">${plate(t.noPlat)}<span class="mono">${esc(t.ticketId)}</span>${trxBadge(t)}${badge(t.status)}${t.dock ? `<span class="mono">Dock ${dockName(t.dock)}</span>` : ''}<span class="muted">${esc(clock(t.updatedAt))} WIB</span></div></div>`;
   } else {
     box.innerHTML = `<div class="result bad"><div class="result-top">${icon('alert')}Tidak bisa diproses</div><p>${esc(res.msg)}</p></div>`;
   }
@@ -1269,13 +1286,13 @@ async function doScan(type, raw, fromCam) {
     const dk = type === 'start' ? pickedDock() : 0;
     const t = await api('scan', { type, code, dock: dk });
     mergeTicket(t); beep(true);
-    showScanResult({ ok: true, t, label: SCAN[type].title }); flash(true, SCAN[type].title, t.noPlat, t.status); refresh();
+    showScanResult({ ok: true, t, label: scanLabel(type, t) }); flash(true, scanLabel(type, t), t.noPlat, t.status); refresh();
     loadData();
   } catch (e) {
     beep(false); showScanResult({ ok: false, msg: e.message }); flash(false, 'Ditolak', '', e.message);
   } finally {
     S.busy = false; if (btn) btn.disabled = false;
-    const inp = $('#code'); if (inp) { inp.value = ''; if (matchMedia('(pointer:fine)').matches) inp.focus(); }
+    const inp = $('#code'); if (inp) { inp.value = ''; scanPreview(); if (matchMedia('(pointer:fine)').matches) inp.focus(); }
   }
 }
 
@@ -1318,7 +1335,7 @@ function openTicket(t, fresh) {
       <div class="pass-top"><b>Gate pass TRCM</b><small>${esc(String(t.createdAt).slice(0, 16))}</small></div>
       <div class="pass-plate">${plate(t.noPlat, 'xl')}</div>
       <dl><div><dt>Driver</dt><dd>${esc(t.driver)}</dd></div>${t.customer ? `<div><dt>Customer</dt><dd>${esc(t.customer)}</dd></div>` : ''}${t.origin ? `<div><dt>Origin</dt><dd>${esc(t.origin)}</dd></div>` : ''}${t.jenisTransaksi
-        ? `<div><dt>Jenis transaksi</dt><dd>${esc(t.jenisTransaksi)}</dd></div><div><dt>Jenis truck</dt><dd>${esc(t.jenisTruck)}</dd></div><div><dt>No PO/DO</dt><dd>${esc(t.noPoDo)}</dd></div>`
+        ? `<div><dt>Jenis transaksi</dt><dd>${esc(t.jenisTransaksi)}${trxKind(t) ? ' · ' + cap(trxKind(t).act) : ''}</dd></div><div><dt>Jenis truck</dt><dd>${esc(t.jenisTruck)}</dd></div><div><dt>No PO/DO</dt><dd>${esc(t.noPoDo)}</dd></div>`
         : `<div><dt>Jenis barang</dt><dd>${esc(t.jenisBarang)}</dd></div><div><dt>Tujuan</dt><dd>${esc(t.tujuan)}</dd></div>`}${t.dock ? `<div><dt>Dock</dt><dd>${esc(dockFull(t.dock))}</dd></div>` : ''}<div><dt>Sumber</dt><dd>${t.planNo !== '' && t.planNo != null ? (isNaN(Number(t.planNo)) ? 'Admin Plan ALL OPS' : 'Plan No ' + esc(t.planNo)) : 'Manual'}</dd></div></dl>
       <div class="perf"></div>
       <div class="bc">${(() => { try { return code128Svg(t.ticketId); } catch (e) { return '<p class="muted">Barcode tidak bisa dibuat. Gunakan kode di bawah.</p>'; } })()}</div>
@@ -1466,7 +1483,7 @@ VIEWS.scan = {
   refresh() {
     const a = SCAN[S.scanType];
     redrawDockPicker();
-    $('#queueBox').innerHTML = queueHTML(a.from, S.scanType === 'start' ? 'Menunggu dibongkar' : 'Sedang dibongkar', S.scanType);
+    $('#queueBox').innerHTML = queueHTML(a.from, S.scanType === 'start' ? 'Menunggu bongkar / muat' : 'Sedang bongkar / muat', S.scanType);
   }
 };
 
@@ -1681,7 +1698,7 @@ document.addEventListener('click', async e => {
     case 'dk-gate': S.dk.gate = Number(b.dataset.v); S.dk.dock = 0; redrawDockPicker(`.dock-sel [data-act="dk-gate"][data-v="${b.dataset.v}"]`); break;
     case 'dk-dock': S.dk.dock = S.dk.dock === Number(b.dataset.v) ? 0 : Number(b.dataset.v); redrawDockPicker(`.dock-sel [data-act="dk-dock"][data-v="${b.dataset.v}"]`); break;
     case 'scan-cam': openCam(b.dataset.type); break;
-    case 'pick-code': { const i = $('#code'); if (i) { i.value = b.dataset.code; i.focus(); window.scrollTo({ top: 0, behavior: 'smooth' }); } break; }
+    case 'pick-code': { const i = $('#code'); if (i) { i.value = b.dataset.code; scanPreview(); i.focus(); window.scrollTo({ top: 0, behavior: 'smooth' }); } break; }
     case 'open-ticket': { const t = S.data.tickets.find(x => x.ticketId === b.dataset.id); if (t) openTicket(t, false); break; }
   }
 });
@@ -1701,6 +1718,7 @@ document.addEventListener('change', e => {
 });
 $('#pf-plat').addEventListener('input', manualHint);
 $('#formPlan').addEventListener('input', e => e.target.removeAttribute('aria-invalid'));
+document.addEventListener('input', e => { if (e.target.id === 'code') scanPreview(); });
 $('#pf-cust').addEventListener('change', () => {
   const baru = $('#pf-cust').value === CUST_OTHER;
   $('#pf-cust-new-f').hidden = !baru;
