@@ -530,7 +530,7 @@ var FS=[F];
    Kiri  (x besar, 'Depan')  : truk selesai bongkar, menunggu Truck Out
    Kanan (x kecil, 'Depan')  : truk waiting bongkar, menunggu dock
    Luar  (pinggir jalan)     : truk yang sudah punya plan tetapi belum dapat ticket */
-var LOT_Y=40, LOT_STEP=2.2, LOT_N={wait:11,done:7}, LOT_OFF={wait:6.5,done:5};
+var LOT_Y=40, LOT_STEP=2.2, LOT_N={wait:16,done:7}, LOT_OFF={wait:6.5,done:5};
 var NOTK_Y=48.4, NOTK_X=[72,65,58,51,44,18,11,4,-3,-10];
 function lotX(kind,i){ return kind==='done'?52.6+LOT_STEP*i:22-LOT_STEP*i; }
 function freeStall(kind){ var a=F.lot[kind]; for(var i=0;i<LOT_N[kind];i++){ if(!a[i]) return i; } return -1; }
@@ -1462,7 +1462,7 @@ function drawZoneLabels(){
   var nd=F.lot.done.filter(Boolean).length, nw=F.lot.wait.filter(Boolean).length;
   var ow=F.pending.filter(function(t){return t.tk&&t.tk.status===ST.WAIT&&!t.exit}).length, od=F.pending.filter(function(t){return t.tk&&t.tk.status===ST.DONE&&!t.exit}).length;
   zonePill(59.2,44.5,'Parkir selesai bongkar · '+nd+'/'+LOT_N.done+(od?' · +'+od+' menunggu tempat':''),T.teal);
-  zonePill(10.75,44.5,'Parkir waiting bongkar · '+nw+'/'+LOT_N.wait+(ow?' · +'+ow+' menunggu tempat':''),T.green);
+  zonePill(5.5,44.5,'Parkir waiting bongkar · '+nw+'/'+LOT_N.wait+(ow?' · +'+ow+' menunggu tempat':''),T.green);
   var tot=F.noTkTotal||0;
   if(tot) zonePill(77.6,48.4,'Parkir luar · belum ticket · '+tot,[140,150,165]);
   if(S>=6.5) F.noTk.forEach(function(t){ var p=P(t.x,t.y,3.6); chip(p[0],p[1]-22,t.label,'',[140,150,165],false,'Belum ticket'); });
