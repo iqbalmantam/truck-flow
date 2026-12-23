@@ -531,6 +531,12 @@ body{background:var(--bg)}
 .empty .btn{margin-top:8px}
 .col .none{display:grid;gap:2px}
 .col .none b{color:var(--tx);font-weight:600}
+.fix{display:flex;flex-direction:column;gap:8px;margin:0 0 12px}
+.fix label{font-size:13px;font-weight:600}
+.fix-row{display:flex;gap:10px}.fix-row .btn{flex:1}
+.fix .fix-void{color:var(--red)}
+.fix .fix-go{background:var(--red);color:#fff}
+#fixErr{color:var(--red);font-size:14px;margin:0}#fixErr:empty{display:none}
 #view[data-loading]{position:relative;min-height:340px}
 #view[data-loading]>:not(#loadMsg){visibility:hidden}
 #view[data-loading="on"]::before{content:"";position:absolute;left:0;right:0;top:0;height:300px;border-radius:16px;
@@ -781,6 +787,15 @@ const SCAN = {
   truckout: { n: 5, color: 'purple', title: 'Truck Out',      verb: 'Truk keluar',     from: ST.DONE,    to: ST.OUT,     icon: 'exit',  hint: 'Scan ticket di gerbang saat truk keluar.' }
 };
 
+/* ---------- koreksi salah scan (hak akses harus sama dengan FIX di Code.gs) ---------- */
+const FIX = {
+  undo: { [ST.LOADING]: ['checker', 'admin'], [ST.DONE]: ['checker', 'admin'], [ST.OUT]: ['security', 'admin'] },
+  void: { [ST.WAIT]: ['security', 'admin'], [ST.LOADING]: ['checker', 'admin'], [ST.DONE]: ['checker', 'admin'], [ST.OUT]: ['admin'] }
+};
+const PREV = { [ST.LOADING]: ST.WAIT, [ST.DONE]: ST.LOADING, [ST.OUT]: ST.DONE };
+const REASONS = ['Salah plat', 'Salah pilih truk', 'Ticket dobel', 'Truk batal', 'Lainnya'];
+const canFix = (mode, t) => (FIX[mode][t.status] || []).includes(S.role);
+
 /* ---------- util ---------- */
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -989,6 +1004,26 @@ const Demo = (() => {
       const dup = active(noPlat);
       if (dup) fail('Truk ' + noPlat + ' masih punya ticket aktif (' + dup.ticketId + ', ' + dup.status + ').');
       const t = mkTicket(x, r.name || 'Security'); save(); return t;
+    },
+    correct(d, r) {
+      const t = db.tickets.find(x => x.ticketId === d.ticketId); if (!t) fail('Ticket tidak ditemukan.');
+      const reason = clean(d.reason, 150, 'Alasan', 1);
+      if (t.status !== d.status) fail('Status sudah berubah menjadi "' + t.status + '". Muat ulang lalu coba lagi.');
+      if (!FIX[d.mode] || !(FIX[d.mode][t.status] || []).includes(r.role)) fail('Role ' + r.role + ' tidak berhak mengoreksi ticket ini.');
+      if (d.mode === 'void') {
+        t.status = ST.VOID; t.updatedAt = nowStr();
+        const p = db.plans.find(x => x.no === t.planNo); if (p) p.statusPlan = 'Planned';
+      } else if (t.status === ST.LOADING) {
+        t.status = ST.WAIT; t.updatedAt = t.createdAt; t.startAt = ''; t.dock = 0;
+      } else if (t.status === ST.DONE) {
+        const dock = Number(d.dock) || t.dock;
+        if (db.tickets.some(x => x !== t && x.status === ST.LOADING && dock && x.dock === dock)) fail('Dock ' + dockName(dock) + ' sedang dipakai. Pilih dock lain.');
+        t.status = ST.LOADING; t.updatedAt = t.startAt; t.finishAt = ''; t.dock = dock;
+      } else {
+        if (active(t.noPlat)) fail('Truk ' + t.noPlat + ' sudah punya ticket aktif lain.');
+        t.status = ST.DONE; t.updatedAt = t.finishAt; t.outAt = '';
+      }
+      t.note = reason; save(); return { ...t };
     },
     scan(d, r) {
       const a = SCAN[d.type]; if (!a) fail('Jenis scan tidak dikenal.');
@@ -1378,9 +1413,59 @@ function openTicket(t, fresh) {
       <p style="margin-bottom:10px">${badge(t.status)}</p>
       <ul class="tl">${tl}</ul>
       ${dur ? `<div class="dur">${dur}</div>` : ''}
+      ${fixButtons(t)}
       <div style="display:flex;gap:10px"><button class="btn btn-ghost" style="flex:1" data-act="close">Tutup</button><button class="btn" style="flex:1" data-act="print">${icon('print')}Cetak</button></div>
     </div>`;
   $('#dlgTicket').showModal();
+}
+
+/* ---------- koreksi salah scan ---------- */
+function fixButtons(t) {
+  const b = [];
+  if (canFix('undo', t)) b.push(`<button type="button" class="btn btn-ghost" data-act="fix-open" data-mode="undo" data-id="${esc(t.ticketId)}">Batalkan status terakhir</button>`);
+  if (canFix('void', t)) b.push(`<button type="button" class="btn btn-ghost fix-void" data-act="fix-open" data-mode="void" data-id="${esc(t.ticketId)}">Batalkan ticket</button>`);
+  return b.length ? `<div id="fixBox" class="fix">${b.join('')}</div>` : '';
+}
+
+function fixForm(mode, t) {
+  const box = $('#fixBox'); if (!box) return;
+  const used = usedDocks(), needDock = mode === 'undo' && t.status === ST.DONE && t.dock && used[t.dock];
+  box.innerHTML = `
+    <b>${mode === 'void' ? 'Batalkan ticket ' + esc(t.noPlat) + '?' : 'Kembalikan ' + esc(t.noPlat) + ' ke ' + esc(PREV[t.status]) + '?'}</b>
+    <label for="fixReason">Alasan</label>
+    <select class="inp" id="fixReason"><option value="">Pilih alasan…</option>${REASONS.map(r => `<option>${r}</option>`).join('')}</select>
+    <input class="inp" id="fixNote" maxlength="120" aria-label="Keterangan alasan" placeholder="Keterangan (wajib bila Lainnya)">
+    ${needDock ? `<label for="fixDock">Dock ${esc(dockName(t.dock))} sudah dipakai ${esc(used[t.dock])}. Pilih dock lain</label>
+    <select class="inp" id="fixDock"><option value="">Pilih dock…</option>${dockSlots().filter(d => !used[d.n]).map(d => `<option value="${d.n}">${esc(dockName(d.n))}</option>`).join('')}</select>` : ''}
+    <p id="fixErr" role="alert"></p>
+    <div class="fix-row"><button type="button" class="btn btn-ghost" data-act="fix-back" data-id="${esc(t.ticketId)}">Kembali</button>
+    <button type="button" class="btn fix-go" data-act="fix-save" data-mode="${mode}" data-id="${esc(t.ticketId)}" data-status="${esc(t.status)}">${mode === 'void' ? 'Ya, batalkan ticket' : 'Ya, kembalikan'}</button></div>`;
+  $('#fixReason').focus();
+}
+
+async function fixSave(btn) {
+  const { mode, id, status } = btn.dataset, err = m => { $('#fixErr').textContent = m; };
+  const pick = $('#fixReason').value, note = $('#fixNote').value.trim(), dock = $('#fixDock');
+  if (!pick) return err('Pilih alasan dulu.');
+  if (pick === 'Lainnya' && !note) return err('Tulis keterangan untuk alasan Lainnya.');
+  if (dock && !dock.value) return err('Pilih dock dulu.');
+  if (S.busy) return;
+  S.busy = true; btn.disabled = true; btn.textContent = 'Memproses…'; err('');
+  const label = mode === 'void' ? 'Ya, batalkan ticket' : 'Ya, kembalikan';
+  try {
+    const t = await api('correct', { ticketId: id, mode, status, reason: pick === 'Lainnya' ? note : pick + (note ? ' - ' + note : ''), dock: dock ? Number(dock.value) : 0 });
+    if (mode === 'void') {
+      S.rev++;
+      S.data.tickets = S.data.tickets.filter(x => x.ticketId !== id);
+      const p = S.data.plans.find(x => x.ticketId === id); if (p) { p.statusPlan = 'Planned'; p.ticketId = ''; }
+    } else mergeTicket(t);
+    $('#dlgTicket').close(); refresh(); scanPreview();
+    toast(mode === 'void' ? 'Ticket dibatalkan' : 'Status kembali ke ' + t.status);
+    loadData();
+  } catch (e) {
+    err(/Aksi tidak dikenal/.test(e.message) ? 'Server belum diperbarui. Deploy Code.gs versi terbaru dulu.' : e.message);
+    btn.disabled = false; btn.textContent = label;
+  } finally { S.busy = false; }
 }
 
 /* ---------- library lazy ---------- */
@@ -1699,6 +1784,9 @@ document.addEventListener('click', async e => {
     case 'close': b.closest('dialog').close(); break;
     case 'close-cam': closeCam(); break;
     case 'print': window.print(); break;
+    case 'fix-open': { const t = S.data.tickets.find(x => x.ticketId === b.dataset.id); if (t) fixForm(b.dataset.mode, t); break; }
+    case 'fix-back': { const t = S.data.tickets.find(x => x.ticketId === b.dataset.id); if (t) $('#fixBox').outerHTML = fixButtons(t); break; }
+    case 'fix-save': fixSave(b); break;
     case 'open-plan': openPlanForm(false); break;
     case 'open-manual': openPlanForm(true); break;
     case 'date-prev': S.date = shiftDate(S.date || S.data.today, -1); refresh(); break;

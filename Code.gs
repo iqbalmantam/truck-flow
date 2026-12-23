@@ -43,7 +43,7 @@ const ST = {
   LOADING: 'Sedang Bongkar',
   DONE: 'Selesai Bongkar',
   OUT: 'Truck Keluar',
-  VOID: 'Dibatalkan'   // ticket dari plan yang dihapus Admin (baris disimpan sebagai arsip)
+  VOID: 'Dibatalkan'   // ticket dibatalkan (baris disimpan sebagai arsip)
 };
 
 const HEADERS = {
@@ -149,7 +149,8 @@ function apiCall(req) {
       deletePlan:         { roles: ['admin'],    fn: deletePlan_ },
       ticketFromPlan:     { roles: ['security'], fn: ticketFromPlan_ },
       ticketManual:       { roles: ['security'], fn: ticketManual_ },
-      scan:               { roles: ['checker', 'security'], fn: scan_ }
+      scan:               { roles: ['checker', 'security'], fn: scan_ },
+      correct:            { roles: ['admin', 'checker', 'security'], fn: correct_ }
     };
     const w = writers[action];
     if (!w) throw new UserError('Aksi tidak dikenal: ' + action);
@@ -869,6 +870,73 @@ function scan_(d, req) {
   if (d.type === 'start') { t.startAt = now; t.dock = dock; }
   if (d.type === 'finish') t.finishAt = now;
   if (d.type === 'truckout') t.outAt = now;
+  return t;
+}
+
+// ------------------------------------------------------------
+// WRITE: Koreksi salah scan
+// payload: { ticketId, mode: 'undo'|'void', status: status yang dilihat pengguna, reason, dock? }
+// ------------------------------------------------------------
+// Siapa boleh apa, menurut status ticket. Harus sama dengan FIX di index.html.
+const FIX = {
+  undo: { 'Sedang Bongkar': ['checker', 'admin'], 'Selesai Bongkar': ['checker', 'admin'], 'Truck Keluar': ['security', 'admin'] },
+  void: { 'Waiting Bongkar': ['security', 'admin'], 'Sedang Bongkar': ['checker', 'admin'], 'Selesai Bongkar': ['checker', 'admin'], 'Truck Keluar': ['admin'] }
+};
+
+function correct_(d, req) {
+  const mode = d.mode === 'void' ? 'void' : (d.mode === 'undo' ? 'undo' : '');
+  if (!mode) throw new UserError('Jenis koreksi tidak dikenal.');
+  const reason = clean_(d.reason, 150, 'Alasan', true);
+  const sh = sheet_(SHEETS.TICKET);
+  const rows = readRows_(sh, HEADERS.Tickets.length);
+  const hit = rows.filter(function (r) { return String(r.v[T.ID]) === String(d.ticketId); })[0];
+  if (!hit) throw new UserError('Ticket tidak ditemukan.');
+  const t = toTicket_(hit);
+  if (t.status !== d.status) throw new UserError('Status sudah berubah menjadi "' + t.status + '". Muat ulang lalu coba lagi.');
+  if ((FIX[mode][t.status] || []).indexOf(req.role) === -1) throw new UserError('Role ' + req.role + ' tidak berhak mengoreksi ticket berstatus "' + t.status + '".');
+
+  const rowVals = hit.v.slice();
+  const now = nowStr_();
+  const before = t.status;
+  let note;
+  if (mode === 'void') {
+    t.status = ST.VOID;
+    t.updatedAt = now;
+    note = 'Ticket dibatalkan';
+  } else {
+    const all = rows.map(toTicket_).filter(function (x) { return x.ticketId !== t.ticketId; });
+    if (before === ST.LOADING) {
+      t.status = ST.WAIT; t.updatedAt = t.createdAt; t.startAt = ''; t.dock = 0;
+      rowVals[T.START] = ''; rowVals[T.DOCK] = '';
+    } else if (before === ST.DONE) {
+      const dock = Number(d.dock) || t.dock;
+      if (dock) {
+        if (!(dock >= 1 && dock <= DOCK_COUNT) || dock !== Math.floor(dock)) throw new UserError('Dock tidak valid.');
+        const busy = all.filter(function (x) { return x.status === ST.LOADING && x.dock === dock; })[0];
+        if (busy) throw new UserError('Dock ' + dockName_(dock) + ' sedang dipakai ' + busy.noPlat + '. Pilih dock lain.');
+      }
+      t.status = ST.LOADING; t.updatedAt = t.startAt; t.finishAt = ''; t.dock = dock;
+      rowVals[T.FINISH] = ''; rowVals[T.DOCK] = dock || '';
+    } else {
+      const dup = activeTicketByPlat_(all, t.noPlat);
+      if (dup) throw new UserError('Truk ' + t.noPlat + ' sudah punya ticket aktif lain (' + dup.ticketId + ').');
+      t.status = ST.DONE; t.updatedAt = t.finishAt; t.outAt = '';
+      rowVals[T.OUT] = '';
+    }
+    note = 'Status dikembalikan';
+  }
+  rowVals[T.STATUS] = t.status;
+  rowVals[T.UPDATED] = t.updatedAt || now;
+  sh.getRange(hit.row, 1, 1, rowVals.length).setValues([rowVals]);
+
+  // Plan buatan aplikasi dikembalikan ke "belum ticket" (plan ALL OPS otomatis, karena ticket batal diabaikan)
+  if (mode === 'void' && typeof t.planNo === 'number') {
+    const psh = sheet_(SHEETS.PLAN);
+    const p = readRows_(psh, HEADERS.Admin_Plan.length).filter(function (r) { return Number(r.v[P.NO]) === t.planNo; })[0];
+    if (p && cellText_(p.v[P.STATUS]) === 'Ticketed') psh.getRange(p.row, P.STATUS + 1).setValue('Planned');
+  }
+  const by = clean_(req.name, 40, '', false) || req.role;
+  log_(t.ticketId, t.noPlat, req.role, t.status, by, note + ' (dari ' + before + '). Alasan: ' + reason);
   return t;
 }
 
