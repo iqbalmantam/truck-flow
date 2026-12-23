@@ -137,6 +137,12 @@ function apiCall(req) {
       return { ok: true, data: dashboardCached_() };
     }
 
+    // Ringan: ticket saja (tanpa Admin Plan / ALL OPS), supaya daftar scan cepat tampil
+    if (action === 'tickets') {
+      auth_(req);
+      return { ok: true, data: { tickets: tickets_(), today: todayStr_(), serverNow: nowStr_() } };
+    }
+
     const writers = {
       addPlan:            { roles: ['admin'],    fn: addPlan_ },
       cancelPlan:         { roles: ['admin'],    fn: cancelPlan_ },
@@ -560,13 +566,33 @@ function dashboardCached_() {
   return data;
 }
 
-function dashboard_() {
+function tickets_() {
   const from = daysAgoStr_(DAYS_BACK);
-  const tickets = readRows_(sheet_(SHEETS.TICKET), HEADERS.Tickets.length)
+  return readRows_(sheet_(SHEETS.TICKET), HEADERS.Tickets.length)
     .map(toTicket_)
     .filter(function (t) { return t.ticketId && t.status !== ST.VOID && (isActive_(t) || t.tanggal >= from); });
+}
 
-  const all = readRows_(sheet_(SHEETS.PLAN), HEADERS.Admin_Plan.length).map(toPlan_).concat(sourcePlans_());
+// Membuka spreadsheet ALL OPS adalah bagian paling lambat, jadi hasilnya disimpan 60 detik (khusus tampilan)
+function sourcePlansCached_() {
+  const cache = CacheService.getScriptCache(), key = 'trcm.ops';
+  try {
+    const hit = cache.get(key);
+    if (hit) return JSON.parse(hit);
+  } catch (e) { /* baca langsung */ }
+  const data = sourcePlans_();
+  try {
+    const json = JSON.stringify(data);
+    if (json.length < 90000) cache.put(key, json, 60);
+  } catch (e) { /* abaikan */ }
+  return data;
+}
+
+function dashboard_() {
+  const from = daysAgoStr_(DAYS_BACK);
+  const tickets = tickets_();
+
+  const all = readRows_(sheet_(SHEETS.PLAN), HEADERS.Admin_Plan.length).map(toPlan_).concat(sourcePlansCached_());
   const plans = linkTickets_(all, tickets).filter(function (p) { return p.no && p.tanggal >= from; });
 
   return { plans: plans, tickets: tickets, today: todayStr_(), serverNow: nowStr_() };

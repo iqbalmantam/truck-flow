@@ -832,7 +832,7 @@ function fmtDateLong(d) {
 const S = {
   mode: 'demo', role: null, name: '', pin: '', tab: '', scanType: 'start', date: '', filter: '',
   cfg: { pinRequired: {} }, data: { plans: [], tickets: [], today: '', serverNow: '' },
-  online: true, synced: '', loaded: false, loadErr: '', busy: false, loading: false, timer: null, lastScan: { code: '', at: 0 }
+  online: true, synced: '', loaded: false, loadErr: '', busy: false, loading: false, rev: 0, full: false, timer: null, lastScan: { code: '', at: 0 }
 };
 
 /* =====================================================================
@@ -1088,19 +1088,50 @@ function setOnline(ok) {
 async function loadData(manual) {
   if (!S.role || S.loading) return;
   S.loading = true; $('#bar').classList.add('on');
+  const rev = S.rev;
   try {
     const d = await api('dashboard');
-    S.data = d; S.loaded = true; S.loadErr = '';
-    skew = parseTs(d.serverNow) - Date.now();
-    S.synced = clock(d.serverNow);
-    if (!S.date) S.date = d.today;
-    setOnline(true); refresh();
+    if (rev !== S.rev) { setTimeout(loadData, 0); return; }   // ada scan saat menunggu: data ini sudah basi
+    S.full = true; applyData(d); saveCache(d);
     if (manual) toast('Data diperbarui');
   } catch (e) { if (manual) toast(e.message, true); if (!S.loaded) { S.loadErr = e.message; refresh(); } }
   finally { S.loading = false; $('#bar').classList.remove('on'); }
 }
 
+function applyData(d) {
+  S.data = d; S.loaded = true; S.loadErr = '';
+  skew = parseTs(d.serverNow) - Date.now();
+  S.synced = clock(d.serverNow);
+  if (!S.date) S.date = d.today;
+  setOnline(true); refresh();
+}
+
+/* Data terakhir disimpan di perangkat supaya daftar langsung tampil; server tetap memeriksa setiap scan */
+const CACHE_KEY = 'trcm.dash.v1';
+const jakToday = () => new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
+function saveCache(d) { if (S.mode !== 'demo') store.set(CACHE_KEY, JSON.stringify(d)); }
+function showCache() {
+  if (S.mode === 'demo') return;
+  let d; try { d = JSON.parse(store.get(CACHE_KEY, 'null')); } catch (e) { return; }
+  if (!d || !d.tickets || !d.plans || d.today !== jakToday()) return;
+  const keep = skew;
+  applyData(d); skew = keep;                       // jam server lama tidak dipakai untuk hitung durasi
+  $('#syncTxt').textContent = 'Data ' + S.synced + ', memperbarui…';
+}
+
+// Ambil ticket saja (jauh lebih ringan) sambil menunggu data lengkap. Server lama belum punya aksi ini: diabaikan.
+async function loadTickets() {
+  if (S.mode === 'demo') return;
+  const rev = S.rev, role = S.role;
+  try {
+    const d = await api('tickets');
+    if (S.full || rev !== S.rev || role !== S.role) return;
+    applyData({ plans: S.data.plans, tickets: d.tickets, today: d.today, serverNow: d.serverNow });
+  } catch (e) { /* data lengkap menyusul */ }
+}
+
 function mergeTicket(t) {
+  S.rev++;
   const L = S.data.tickets, i = L.findIndex(x => x.ticketId === t.ticketId);
   if (i >= 0) L[i] = t; else L.push(t);
   if (t.planNo !== '' && t.planNo != null) {
@@ -1281,7 +1312,8 @@ async function doScan(type, raw, fromCam) {
   if (fromCam && S.lastScan.code === code.toUpperCase() && now - S.lastScan.at < 2500) return;   // cegah baca ganda kamera
   S.lastScan = { code: code.toUpperCase(), at: now };
   S.busy = true;
-  const btn = $('#scanBtn'); if (btn) { btn.disabled = true; }
+  const btn = $('#scanBtn'), label = btn && btn.innerHTML;
+  if (btn) { btn.disabled = true; btn.textContent = 'Memproses…'; }
   try {
     const dk = type === 'start' ? pickedDock() : 0;
     const t = await api('scan', { type, code, dock: dk });
@@ -1291,7 +1323,7 @@ async function doScan(type, raw, fromCam) {
   } catch (e) {
     beep(false); showScanResult({ ok: false, msg: e.message }); flash(false, 'Ditolak', '', e.message);
   } finally {
-    S.busy = false; if (btn) btn.disabled = false;
+    S.busy = false; if (btn) { btn.disabled = false; btn.innerHTML = label; }
     const inp = $('#code'); if (inp) { inp.value = ''; scanPreview(); if (matchMedia('(pointer:fine)').matches) inp.focus(); }
   }
 }
@@ -1620,7 +1652,7 @@ function enter() {
   const rail = $('#rail'); rail.hidden = false; rail.classList.remove('enter'); void rail.offsetWidth; rail.classList.add('enter');
   S.tab = R.tabs[0][0]; S.date = ''; S.scanType = 'start';
   buildTabs(); setOnline(true); setTab(S.tab);
-  loadData(); startPoll();
+  S.full = false; showCache(); loadData(); loadTickets(); startPoll();
 }
 
 function pollDelay() { return S.tab === 'live' || S.tab === 'monitor' ? POLL_FAST_MS : POLL_MS; }
