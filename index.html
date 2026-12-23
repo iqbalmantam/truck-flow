@@ -531,6 +531,7 @@ body{background:var(--bg)}
 .empty .btn{margin-top:8px}
 .col .none{display:grid;gap:2px}
 .col .none b{color:var(--tx);font-weight:600}
+.tl-by{display:block;font-size:13px;opacity:.75}
 .fix{display:flex;flex-direction:column;gap:8px;margin:0 0 12px}
 .fix label{font-size:13px;font-weight:600}
 .fix-row{display:flex;gap:10px}.fix-row .btn{flex:1}
@@ -1025,6 +1026,10 @@ const Demo = (() => {
       }
       t.note = reason; save(); return { ...t };
     },
+    ticketLog(d) {
+      const t = db.tickets.find(x => x.ticketId === d.ticketId);
+      return { create: t && t.createdBy, ...(t && t.by) };
+    },
     scan(d, r) {
       const a = SCAN[d.type]; if (!a) fail('Jenis scan tidak dikenal.');
       const roleNeeded = d.type === 'truckout' ? 'security' : 'checker';
@@ -1054,6 +1059,7 @@ const Demo = (() => {
       const now = nowStr(); t.status = a.to; t.updatedAt = now;
       if (dock) t.dock = dock;
       if (d.type === 'start') t.startAt = now; else if (d.type === 'finish') t.finishAt = now; else t.outAt = now;
+      t.by = { ...t.by, [d.type]: r.name };
       save(); return t;
     }
   };
@@ -1389,10 +1395,10 @@ function code128Svg(text) {
 /* ---------- gate pass ---------- */
 function openTicket(t, fresh) {
   const steps = [
-    ['Dibuat', t.createdAt, 'green'], ['Start Loading', t.startAt, 'orange'],
-    ['Finish Loading', t.finishAt, 'teal'], ['Truck Keluar', t.outAt, 'purple']
+    ['Dibuat', t.createdAt, 'green', 'create', 'Security'], ['Start Loading', t.startAt, 'orange', 'start', 'Checker'],
+    ['Finish Loading', t.finishAt, 'teal', 'finish', 'Checker'], ['Truck Keluar', t.outAt, 'purple', 'truckout', 'Security']
   ];
-  const tl = steps.map(([l, v, c]) => `<li class="${v ? 'done' : 'pend'}" style="--c:var(--${c})"><span class="dot"></span><span>${l}</span><span class="t">${v ? esc(String(v).slice(5, 16)) : 'belum'}</span></li>`).join('');
+  const tl = steps.map(([l, v, c, k, role]) => `<li class="${v ? 'done' : 'pend'}" style="--c:var(--${c})"><span class="dot"></span><span>${l}${v ? `<small class="tl-by" data-step="${k}" data-role="${role}"></small>` : ''}</span><span class="t">${v ? esc(String(v).slice(5, 16)) : 'belum'}</span></li>`).join('');
   const w = parseTs(t.startAt) - parseTs(t.createdAt), l = parseTs(t.finishAt) - parseTs(t.startAt), tot = parseTs(t.outAt) - parseTs(t.createdAt);
   const dur = [isFinite(w) ? `<span>Tunggu: <b>${fmtDur(w)}</b></span>` : '', isFinite(l) ? `<span>Bongkar: <b>${fmtDur(l)}</b></span>` : '', isFinite(tot) ? `<span>Total: <b>${fmtDur(tot)}</b></span>` : ''].join('');
   $('#dlgTicketT').textContent = fresh ? 'Ticket dibuat' : 'Detail ticket';
@@ -1417,6 +1423,16 @@ function openTicket(t, fresh) {
       <div style="display:flex;gap:10px"><button class="btn btn-ghost" style="flex:1" data-act="close">Tutup</button><button class="btn" style="flex:1" data-act="print">${icon('print')}Cetak</button></div>
     </div>`;
   $('#dlgTicket').showModal();
+  showNames(t.ticketId);
+}
+
+// Nama Checker / Security diambil terpisah supaya detail ticket tetap langsung terbuka
+async function showNames(id) {
+  const box = $('#ticketBody .tl'); if (!box) return;
+  try {
+    const by = await api('ticketLog', { ticketId: id });
+    box.querySelectorAll('.tl-by').forEach(el => { const n = by[el.dataset.step]; if (n) el.textContent = el.dataset.role + ': ' + n; });
+  } catch (e) { /* server lama atau offline: tanpa nama */ }
 }
 
 /* ---------- koreksi salah scan ---------- */

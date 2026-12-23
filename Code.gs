@@ -143,6 +143,12 @@ function apiCall(req) {
       return { ok: true, data: { tickets: tickets_(), today: todayStr_(), serverNow: nowStr_() } };
     }
 
+    // Siapa yang membuat / scan sebuah ticket (dari Scan_Log), dipanggil saat Detail ticket dibuka
+    if (action === 'ticketLog') {
+      auth_(req);
+      return { ok: true, data: ticketLog_(payload.ticketId) };
+    }
+
     const writers = {
       addPlan:            { roles: ['admin'],    fn: addPlan_ },
       cancelPlan:         { roles: ['admin'],    fn: cancelPlan_ },
@@ -938,6 +944,22 @@ function correct_(d, req) {
   const by = clean_(req.name, 40, '', false) || req.role;
   log_(t.ticketId, t.noPlat, req.role, t.status, by, note + ' (dari ' + before + '). Alasan: ' + reason);
   return t;
+}
+
+// Nama per langkah. Baris koreksi tidak dihitung; scan ulang menimpa scan sebelumnya.
+function ticketLog_(ticketId) {
+  const id = clean_(ticketId, 40, 'Kode ticket', true);
+  const sh = sheet_(SHEETS.LOG);
+  const last = sh.getLastRow();
+  const by = {};
+  if (last < 2) return by;
+  const steps = { create: 'Ticket dibuat', start: SCAN_ACTIONS.start.label, finish: SCAN_ACTIONS.finish.label, truckout: SCAN_ACTIONS.truckout.label };
+  sh.getRange(2, 2, last - 1, 1).createTextFinder(id).matchEntireCell(true).findAll().forEach(function (cell) {
+    const v = sh.getRange(cell.getRow(), 1, 1, HEADERS.Scan_Log.length).getValues()[0];
+    const note = String(v[6]);
+    Object.keys(steps).forEach(function (k) { if (note.indexOf(steps[k]) === 0) by[k] = String(v[5]); });
+  });
+  return by;
 }
 
 function log_(ticketId, noPlat, role, statusBaru, scannerBy, keterangan) {
