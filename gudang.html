@@ -1008,6 +1008,39 @@ function drawWk(w){
   var h=P(w.x,w.y,1.92+bob); ctx.fillStyle='rgb(226,180,142)'; ctx.beginPath(); ctx.arc(h[0],h[1],S*.2,0,7); ctx.fill();
   ctx.fillStyle='rgb(245,247,250)'; ctx.beginPath(); ctx.arc(h[0],h[1]-S*.03,S*.22,Math.PI,0); ctx.fill();
 }
+/* satu security patroli keliling di dalam pagar: di luar gedung, parkir, dan jalur sejajar truk.
+   Berhenti sebentar di tiap sudut dan di gerbang, dan menunggu bila ada truk di dekatnya. */
+var PT={p:[[38,35.2],[-7.3,35.2],[-7.3,-30.5],[70.6,-30.5],[70.6,35.2]], i:0, x:38, y:35.2, dx:-1, dy:0, wait:2, mv:false, v:2};
+function patrolBlocked(x,y){
+  return F.trucks.some(function(t){
+    var c=Math.cos(t.h), n=Math.sin(t.h);
+    return [2,-1.5,-4].some(function(k){ return Math.hypot(t.x+c*k-x,t.y+n*k-y)<2.6; });
+  });
+}
+function updPatrol(dt){
+  PT.mv=false;
+  if(PT.wait>0){ PT.wait-=dt; return; }
+  var g=PT.p[(PT.i+1)%PT.p.length], ex=g[0]-PT.x, ey=g[1]-PT.y, d=Math.hypot(ex,ey), step=PT.v*dt;
+  if(d>0){ PT.dx=ex/d; PT.dy=ey/d; }
+  if(d<=step){ PT.x=g[0]; PT.y=g[1]; PT.i=(PT.i+1)%PT.p.length; PT.wait=rnd(2,4); return; }
+  var ax=PT.x+PT.dx*1.6, ay=PT.y+PT.dy*1.6;
+  if(patrolBlocked(ax,ay)&&!patrolBlocked(PT.x,PT.y)) return;   // beri jalan truk
+  PT.x+=PT.dx*step; PT.y+=PT.dy*step; PT.mv=true;
+}
+function drawPatrol(){
+  var x=PT.x, y=PT.y, sw=PT.mv?Math.sin(CLK*7)*.2:0, bob=PT.mv?Math.abs(Math.sin(CLK*7))*.05:0;
+  var navy='rgb(30,44,86)', dark='rgb(18,22,34)';
+  flat(x+.15,y+.1,1,.6,0,0,T.shade);
+  [1,-1].forEach(function(k){ line(P(x+PT.dx*sw*k,y+PT.dy*sw*k,0),P(x,y,.95+bob),dark,Math.max(1.4,S*.19)); });   // kaki
+  line(P(x,y,.95+bob),P(x,y,1.78+bob),navy,Math.max(2.4,S*.46));                                                // seragam
+  var bl=P(x,y,1.08+bob), bw=Math.max(2,S*.46); ctx.fillStyle='rgb(240,244,250)'; ctx.fillRect(bl[0]-bw/2,bl[1]-S*.05,bw,Math.max(1,S*.1));   // sabuk putih
+  var h=P(x,y,2.14+bob), r=Math.max(1.6,S*.23);
+  ctx.fillStyle='rgb(226,180,142)'; ctx.beginPath(); ctx.arc(h[0],h[1],r,0,7); ctx.fill();
+  ctx.fillStyle=dark; ctx.beginPath(); ctx.arc(h[0],h[1]-r*.25,r*1.08,Math.PI,0); ctx.fill();                   // topi
+  line(P(x,y,2.24+bob),P(x+PT.dx*.34,y+PT.dy*.34,2.2+bob),dark,Math.max(1,S*.09));                              // lidah topi
+  line(P(x,y,1.62+bob),P(x+PT.dx*.5,y+PT.dy*.5,1.25+bob),navy,Math.max(1.2,S*.15));                             // tangan pegang senter
+}
+
 /* lalu lintas hiasan: satu lajur, satu arah, warna dan jarak acak. Sengaja jarang (maks 4)
    dan lebih kecil dari truk ticket, tanpa label, supaya tidak disangka antrean. */
 var SC=[], scT=0, SC_Y=51.35, SC_MAX=4;
@@ -1170,6 +1203,8 @@ function drawLight(inf){
         var hl=P(f0[0]-hv[0]*.6,f0[1]-hv[1]*.6,.8); glowDot(hl[0],hl[1],S*1.4,'255,246,210',.8*inf.n);
       }
     });
+    var fp=P(PT.x+PT.dx*.6,PT.y+PT.dy*.6,1.2); glowDot(fp[0],fp[1],S*.8,'255,246,210',.8*inf.n);
+    groundPool(PT.x+PT.dx*3,PT.y+PT.dy*3,2.4,'255,244,200',.5*inf.n);                  // senter patroli
     SC.forEach(function(m){
       var n=inf.n*scFade(m), hp=P(m.x-m.len/2-.3,m.y,.6); glowDot(hp[0],hp[1],S*1.1,'255,246,210',.75*n); groundPool(m.x-m.len/2-3.6,m.y,3,'255,244,200',.28*n);
       if(m.k!=='motor'){ var tp=P(m.x+m.len/2,m.y,.6); glowDot(tp[0],tp[1],S*.8,'255,60,48',.55*n); }
@@ -1536,6 +1571,7 @@ function drawDynamic(near){
   items.push({k:83.4,y:42.9,f:drawGuard}); items.push({k:90.5,y:42.9,f:drawRest});
   items.push({k:28,y:36,f:drawMoto});
   WK.forEach(function(w){items.push({k:w.x+w.y+.3,y:w.y,x:w.x,f:function(){drawWk(w)}})});
+  items.push({k:PT.x+PT.y+.3,y:PT.y,x:PT.x,f:drawPatrol});
   SC.forEach(function(m){items.push({k:m.x+m.y,y:m.y,x:m.x,f:function(){drawSc(m)}})});
   items.push({k:1e3*sg,y:0,n:1,f:drawNearFence});
   F.fk.forEach(function(k){items.push({k:k.x+k.y+.5,y:k.y,f:function(){drawFork(k)}})});
@@ -1956,7 +1992,7 @@ else{ setTimeout(function(){ if(!gotData){ F.plans={}; demoPlans().forEach(funct
 var last=performance.now(), clockT=0;
 function frame(now){
   var dt=Math.min(.1,(now-last)/1000); last=now;
-  if(!paused){ updFac(F,dt); updWk(dt); updSc(dt); CLK+=dt; }
+  if(!paused){ updFac(F,dt); updWk(dt); updSc(dt); updPatrol(dt); CLK+=dt; }
   tod.t=tod.mode==='auto'?wibT():TODT[tod.mode];
   render(); ui(false);
   clockT-=dt; if(clockT<=0){clockT=.5;$('#clock').textContent=tfs.format(new Date());}
