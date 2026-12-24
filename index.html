@@ -1584,12 +1584,14 @@ VIEWS.ticket = {
   html: () => `
     <section class="panel" style="--c:var(--green);--cx:var(--green-x)" aria-labelledby="tk-t">
       <div class="panel-h"><span class="step-num">2</span><div><h2 id="tk-t">Create ticket</h2><p>Pilih truk dari Admin Plan, cek datanya, lalu buat ticket. Tidak ada di daftar? Buat manual.</p></div></div>
-      <div class="search">${icon('search')}<input class="inp" id="planFilter" type="search" placeholder="Cari no plat, customer, PO/DO" aria-label="Cari plan" autocomplete="off"></div>
+      <div class="search">${icon('search')}<input class="inp" id="planFilter" type="search" placeholder="Cari no plat, customer, PO/DO" aria-label="Cari plan atau status ticket" autocomplete="off"></div>
       <div id="pendingPlans"></div>
+      <div id="ticketed"></div>
       <button type="button" class="btn btn-ghost btn-block" data-act="open-manual" style="margin-top:12px">${icon('plus')}Truk tidak ada di plan? Buat ticket manual</button>
     </section>`,
   mount() {
-    $('#planFilter').addEventListener('input', e => { S.filter = e.target.value; VIEWS.ticket.refresh(); });
+    findInput('');
+    $('#planFilter').addEventListener('input', e => findInput(e.target.value));
   },
   refresh() {
     const f = normPlat(S.filter), q = S.filter.trim().toLowerCase();
@@ -1598,10 +1600,14 @@ VIEWS.ticket = {
     const L = S.data.plans.filter(p => p.statusPlan === 'Planned' && p.tanggal <= besok)
       .filter(p => !q || normPlat(p.noPlat).includes(f) && f || p.driver.toLowerCase().includes(q) || (p.noPoDo || '').toLowerCase().includes(q) || (p.customer || '').toLowerCase().includes(q))
       .sort((a, b) => rank(a) - rank(b) || b.tanggal.localeCompare(a.tanggal) || a.waktu.localeCompare(b.waktu));   // hari ini, besok, lalu yang lewat
+    const done = Find.q ? foundTickets() : [], note = Find.q ? findNote() : '';
+    $('#ticketed').innerHTML = done.length
+      ? `<p class="found-h" style="margin-top:14px" role="status">Sudah punya ticket (${done.length})${note ? '. ' + esc(note) : ''}</p><div class="found-grid">${done.map(foundCard).join('')}</div>`
+      : note ? `<p class="found-h" style="margin-top:14px" role="status">${esc(note)}</p>` : '';
     $('#pendingPlans').innerHTML = L.length ? L.map(p => `<div class="q-item">
         <div class="q-i">${plate(p.noPlat)}<small>${p.tanggal === besok ? '<span class="badge b-blue">Besok</span> ' : p.tanggal !== today ? esc(p.tanggal) + ' · ' : ''}${[p.waktu, p.driver, tripInfo(p)].filter(Boolean).map(esc).join(' · ')}</small></div>
         <button class="btn btn-green btn-sm" data-act="mk-ticket" data-no="${esc(p.no)}">${icon('ticket')}Buat</button></div>`).join('')
-      : `<div class="empty">${icon('check')}${S.filter ? '<b>Tidak ada plan yang cocok</b><span>Periksa ejaan no plat atau customer.</span>' : '<b>Semua plan sudah punya ticket</b><span>Truk datang tanpa plan? Buat ticket manual di bawah.</span>'}</div>`;
+      : done.length ? '' : `<div class="empty">${icon('check')}${S.filter ? '<b>Tidak ada plan yang cocok</b><span>Periksa ejaan no plat atau customer.</span>' : '<b>Semua plan sudah punya ticket</b><span>Truk datang tanpa plan? Buat ticket manual di bawah.</span>'}</div>`;
   }
 };
 
@@ -1667,7 +1673,7 @@ VIEWS.live = {
   refresh() { livePost(); }
 };
 
-/* ----- Cari status ticket (di tab Monitor) ----- */
+/* ----- Cari status ticket (di tab Monitor dan Create ticket) ----- */
 // Data 2 hari terakhir langsung tampil; riwayat lama diminta ke server. Aturan cocok sama dengan searchTickets_ di Code.gs.
 const Find = { q: '', list: [], state: '', msg: '', timer: 0 };
 function matchFind(t, query) {
@@ -1689,9 +1695,9 @@ function findInput(value) {
       Find.state = 'error';
       Find.msg = /tidak dikenal/i.test(e.message) ? 'Riwayat lama belum bisa dicari: Code.gs di Apps Script perlu diperbarui.' : 'Riwayat lama gagal dimuat. ' + e.message;
     }
-    if (S.tab === 'monitor') refresh();
+    if (S.tab === 'monitor' || S.tab === 'ticket') refresh();
   }, 450);
-  VIEWS.monitor.refresh();
+  const v = VIEWS[S.tab]; v && v.refresh();
 }
 function foundCard(t) {
   const m = STATUS[t.status] || STATUS.Planned;
@@ -1710,15 +1716,18 @@ function foundPlan(p) {
     <div class="tk-in">${trxBadge(p)} <span>${esc(tripInfo(p))}</span></div>
     <div class="tk-time">Plan ${esc(p.tanggal)} ${esc(p.waktu || '')}</div></div>`;
 }
+function foundTickets() {
+  const byId = new Map(Find.list.concat(S.data.tickets.filter(t => matchFind(t, Find.q))).map(t => [t.ticketId, t]));   // data terbaru menang
+  return [...byId.values()].sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+}
+const findNote = () => Find.q.length < 3 ? 'Ketik minimal 3 huruf untuk ikut mencari riwayat lama.'
+  : Find.state === 'loading' ? 'Mencari di riwayat lama…' : Find.state === 'error' ? Find.msg : '';
 function renderFound() {
-  const q = Find.q;
-  const byId = new Map(Find.list.concat(S.data.tickets.filter(t => matchFind(t, q))).map(t => [t.ticketId, t]));   // data terbaru menang
-  const tickets = [...byId.values()].sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+  const q = Find.q, tickets = foundTickets();
   const plans = S.data.plans.filter(p => !p.ticketId && p.statusPlan !== 'Cancelled' && matchFind(p, q))
     .sort((a, b) => b.tanggal.localeCompare(a.tanggal));
   const n = tickets.length + plans.length;
-  const note = q.length < 3 ? 'Ketik minimal 3 huruf untuk ikut mencari riwayat lama.'
-    : Find.state === 'loading' ? 'Mencari di riwayat lama…' : Find.state === 'error' ? Find.msg : '';
+  const note = findNote();
   $('#found').innerHTML = `<p class="found-h" role="status">${n} hasil${note ? '. ' + esc(note) : ''}</p>
     <div class="found-grid">${tickets.map(foundCard).join('')}${plans.map(foundPlan).join('')}</div>
     ${!n && Find.state !== 'loading' ? `<div class="empty">${icon('search')}<b>Tidak ditemukan</b><span>Periksa ejaan no plat, No PO/DO, atau kode ticket.</span></div>` : ''}`;

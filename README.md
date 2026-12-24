@@ -76,6 +76,8 @@ Simpan, lalu **Deploy → Manage deployments → ikon pensil → Version: New ve
 
 ## Cari status ticket
 
+Kotak cari di **Create ticket** (Security) juga menampilkan truk yang sudah punya ticket beserta statusnya.
+
 Di tab **Monitor** ada kotak cari: no plat, No PO/DO, kode ticket, customer, driver, atau origin. Hasil menampilkan status (termasuk yang sudah Selesai Bongkar dan Truck Keluar), ketuk untuk detail. Data 2 hari terakhir langsung tampil; riwayat lama dicari di server setelah 3 huruf (maksimal 50 terbaru).
 
 ---
