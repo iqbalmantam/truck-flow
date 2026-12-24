@@ -326,6 +326,15 @@ details.fold[open] summary .chev{transform:rotate(90deg)}
 .chev{transition:transform .2s var(--ease)}
 .hint{background:var(--blue-t);color:var(--blue-x);border-radius:12px;padding:10px 12px;font-size:14px;margin-bottom:12px;display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
 
+/* cari status */
+.find{max-width:560px;margin-bottom:16px}
+#found[hidden],.kpis[hidden],.board[hidden]{display:none}
+.found-h{font-size:14px;color:var(--muted);margin-bottom:10px}
+.found-grid{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));align-items:start}
+.found-grid .tk{margin:0}
+.found-grid .tk-top{flex-wrap:wrap;gap:8px}
+.found-grid div.tk{cursor:default;transform:none}
+
 /* board */
 .kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:16px}
 .kpi{background:var(--card);border-radius:var(--r-md);padding:11px 13px;box-shadow:var(--sh1),0 0 0 1px var(--hair)}
@@ -1026,6 +1035,10 @@ const Demo = (() => {
       }
       t.note = reason; save(); return { ...t };
     },
+    search(d) {
+      const q = String(d.q || '').trim();
+      return q.length < 3 ? [] : db.tickets.filter(t => t.status !== ST.VOID && matchFind(t, q)).slice(-50).reverse();
+    },
     ticketLog(d) {
       const t = db.tickets.find(x => x.ticketId === d.ticketId);
       return { create: t && t.createdBy, ...(t && t.by) };
@@ -1472,7 +1485,7 @@ async function fixSave(btn) {
     const t = await api('correct', { ticketId: id, mode, status, reason: pick === 'Lainnya' ? note : pick + (note ? ' - ' + note : ''), dock: dock ? Number(dock.value) : 0 });
     if (mode === 'void') {
       S.rev++;
-      S.data.tickets = S.data.tickets.filter(x => x.ticketId !== id);
+      S.data.tickets = S.data.tickets.filter(x => x.ticketId !== id); Find.list = Find.list.filter(x => x.ticketId !== id);
       const p = S.data.plans.find(x => x.ticketId === id); if (p) { p.statusPlan = 'Planned'; p.ticketId = ''; }
     } else mergeTicket(t);
     $('#dlgTicket').close(); refresh(); scanPreview();
@@ -1654,10 +1667,72 @@ VIEWS.live = {
   refresh() { livePost(); }
 };
 
+/* ----- Cari status ticket (di tab Monitor) ----- */
+// Data 2 hari terakhir langsung tampil; riwayat lama diminta ke server. Aturan cocok sama dengan searchTickets_ di Code.gs.
+const Find = { q: '', list: [], state: '', msg: '', timer: 0 };
+function matchFind(t, query) {
+  const q = query.toLowerCase(), plat = normPlat(query);
+  return !!(plat && normPlat(t.noPlat).includes(plat)) ||
+    [t.ticketId, t.customer, t.noPoDo, t.driver, t.origin].some(v => String(v || '').toLowerCase().includes(q));
+}
+function findInput(value) {
+  S.filter = value; clearTimeout(Find.timer);
+  const q = value.trim();
+  Object.assign(Find, { q, list: [], msg: '', state: q.length >= 3 ? 'loading' : '' });
+  if (Find.state) Find.timer = setTimeout(async () => {
+    try {
+      const list = await api('search', { q });
+      if (Find.q !== q) return;                  // sudah mengetik yang lain
+      Find.list = list; Find.state = 'done';
+    } catch (e) {
+      if (Find.q !== q) return;
+      Find.state = 'error';
+      Find.msg = /tidak dikenal/i.test(e.message) ? 'Riwayat lama belum bisa dicari: Code.gs di Apps Script perlu diperbarui.' : 'Riwayat lama gagal dimuat. ' + e.message;
+    }
+    if (S.tab === 'monitor') refresh();
+  }, 450);
+  VIEWS.monitor.refresh();
+}
+function foundCard(t) {
+  const m = STATUS[t.status] || STATUS.Planned;
+  const times = [['Dibuat', t.createdAt], ['Selesai', t.finishAt], ['Keluar', t.outAt]].filter(x => x[1])
+    .map(([l, v]) => `${l} ${esc(String(v).slice(5, 16))}`);
+  return `<button class="tk c-${m.k}" data-act="open-ticket" data-id="${esc(t.ticketId)}">
+    <div class="tk-top">${plate(t.noPlat)}${badge(t.status)}</div>
+    <div class="tk-in">${trxBadge(t)} <strong>${esc(t.driver)}</strong> <span>${esc(tripInfo(t))}</span></div>
+    <div class="tk-time">${times.join(' · ')}</div><div class="tk-time">${esc(t.ticketId)}</div></button>`;
+}
+// Plan yang belum pernah dibuatkan ticket (termasuk yang statusnya Finished di ALL OPS)
+function foundPlan(p) {
+  const fin = p.statusPlan === 'Finished';
+  return `<div class="tk c-${fin ? 'teal' : 'blue'}">
+    <div class="tk-top">${plate(p.noPlat)}${fin ? badge('Finished') : `<span class="badge b-blue">${icon('calendar')}Belum ticket</span>`}</div>
+    <div class="tk-in">${trxBadge(p)} <span>${esc(tripInfo(p))}</span></div>
+    <div class="tk-time">Plan ${esc(p.tanggal)} ${esc(p.waktu || '')}</div></div>`;
+}
+function renderFound() {
+  const q = Find.q;
+  const byId = new Map(Find.list.concat(S.data.tickets.filter(t => matchFind(t, q))).map(t => [t.ticketId, t]));   // data terbaru menang
+  const tickets = [...byId.values()].sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+  const plans = S.data.plans.filter(p => !p.ticketId && p.statusPlan !== 'Cancelled' && matchFind(p, q))
+    .sort((a, b) => b.tanggal.localeCompare(a.tanggal));
+  const n = tickets.length + plans.length;
+  const note = q.length < 3 ? 'Ketik minimal 3 huruf untuk ikut mencari riwayat lama.'
+    : Find.state === 'loading' ? 'Mencari di riwayat lama…' : Find.state === 'error' ? Find.msg : '';
+  $('#found').innerHTML = `<p class="found-h" role="status">${n} hasil${note ? '. ' + esc(note) : ''}</p>
+    <div class="found-grid">${tickets.map(foundCard).join('')}${plans.map(foundPlan).join('')}</div>
+    ${!n && Find.state !== 'loading' ? `<div class="empty">${icon('search')}<b>Tidak ditemukan</b><span>Periksa ejaan no plat, No PO/DO, atau kode ticket.</span></div>` : ''}`;
+}
+
 /* ----- Monitor (semua role) ----- */
 VIEWS.monitor = {
-  html: () => `<div class="kpis" id="kpis"></div><div class="board" id="board"></div>`,
+  html: () => `<div class="search find">${icon('search')}<input class="inp" id="findBox" type="search" placeholder="Cari status: no plat, PO/DO, ticket, customer" aria-label="Cari status ticket" autocomplete="off" enterkeyhint="search"></div>
+    <div id="found" hidden></div><div class="kpis" id="kpis"></div><div class="board" id="board"></div>`,
+  mount() { findInput(''); $('#findBox').addEventListener('input', e => findInput(e.target.value)); },
   refresh() {
+    const finding = !!Find.q;
+    $('#found').hidden = !finding; $('#kpis').hidden = finding; $('#board').hidden = finding;
+    if (finding) renderFound();
     const T = S.data.tickets, today = S.data.today;
     freshIds = new Set(seenReady ? T.filter(t => Seen.get(t.ticketId) !== t.status).map(t => t.ticketId) : []);
     const avg = fn => { const v = T.map(fn).filter(x => isFinite(x) && x >= 0); return v.length ? fmtDur(v.reduce((a, b) => a + b, 0) / v.length) : '-'; };
@@ -1837,7 +1912,7 @@ document.addEventListener('click', async e => {
     case 'dk-dock': S.dk.dock = S.dk.dock === Number(b.dataset.v) ? 0 : Number(b.dataset.v); redrawDockPicker(`.dock-sel [data-act="dk-dock"][data-v="${b.dataset.v}"]`); break;
     case 'scan-cam': openCam(b.dataset.type); break;
     case 'pick-code': { const i = $('#code'); if (i) { i.value = b.dataset.code; scanPreview(); i.focus(); window.scrollTo({ top: 0, behavior: 'smooth' }); } break; }
-    case 'open-ticket': { const t = S.data.tickets.find(x => x.ticketId === b.dataset.id); if (t) openTicket(t, false); break; }
+    case 'open-ticket': { const t = S.data.tickets.find(x => x.ticketId === b.dataset.id) || Find.list.find(x => x.ticketId === b.dataset.id); if (t) openTicket(t, false); break; }
   }
 });
 

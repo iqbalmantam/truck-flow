@@ -149,6 +149,12 @@ function apiCall(req) {
       return { ok: true, data: ticketLog_(payload.ticketId) };
     }
 
+    // Cari ticket di seluruh riwayat (dashboard hanya membawa beberapa hari terakhir)
+    if (action === 'search') {
+      auth_(req);
+      return { ok: true, data: searchTickets_(payload.q) };
+    }
+
     const writers = {
       addPlan:            { roles: ['admin'],    fn: addPlan_ },
       cancelPlan:         { roles: ['admin'],    fn: cancelPlan_ },
@@ -947,6 +953,20 @@ function correct_(d, req) {
 }
 
 // Nama per langkah. Baris koreksi tidak dihitung; scan ulang menimpa scan sebelumnya.
+// Cocokkan no plat, kode ticket, customer, PO/DO, driver, origin. Harus sama dengan matchFind di index.html.
+function searchTickets_(query) {
+  const q = clean_(query, 60, 'Kata pencarian', true).toLowerCase();
+  if (q.length < 3) return [];
+  const plat = normPlat_(q);
+  return readRows_(sheet_(SHEETS.TICKET), HEADERS.Tickets.length)
+    .map(toTicket_)
+    .filter(function (t) {
+      return t.ticketId && t.status !== ST.VOID && ((plat && normPlat_(t.noPlat).indexOf(plat) >= 0) ||
+        [t.ticketId, t.customer, t.noPoDo, t.driver, t.origin].join('\n').toLowerCase().indexOf(q) >= 0);
+    })
+    .slice(-50).reverse();   // 50 terbaru
+}
+
 function ticketLog_(ticketId) {
   const id = clean_(ticketId, 40, 'Kode ticket', true);
   const sh = sheet_(SHEETS.LOG);
