@@ -217,6 +217,14 @@ select.inp option{color:var(--tx)}
   .tab[aria-current="page"]{background:var(--btn)}
 }
 
+/* HP mendatar: navigasi dan header diringkas supaya isi terlihat */
+@media(max-height:500px) and (max-width:1279px) and (pointer:coarse){
+  body:not(.live-mode){padding-bottom:calc(60px + env(safe-area-inset-bottom))}
+  body:not(.live-mode) .top{position:relative}
+  body:not(.live-mode) .tabs{position:fixed;left:12px;right:12px;bottom:calc(4px + env(safe-area-inset-bottom));max-width:560px;margin:0 auto;padding:4px;border-radius:16px;background:var(--card);box-shadow:var(--sh3),0 0 0 1px var(--hair);justify-content:center}
+  body:not(.live-mode) .tab{flex:1;flex-direction:row;gap:6px;min-height:44px;padding:0 8px;border-radius:12px;box-shadow:none}
+}
+
 /* ---------- panels ---------- */
 main{padding-top:16px}
 .livewrap{border-radius:18px;overflow:hidden;box-shadow:0 0 0 1px var(--hair),var(--sh1);background:var(--card);position:relative}
@@ -312,7 +320,8 @@ select.inp[aria-invalid="true"],.inp[aria-invalid="true"]{border-color:var(--red
 .scan-pv{display:grid;gap:3px;justify-items:start;margin-top:10px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--panel2,var(--bg))}
 .scan-pv span{color:var(--muted);font-size:13px;line-height:1.3}.scan-pv em{font-style:normal;font-size:13px;font-weight:600}
 .q-item{display:flex;gap:10px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
-.q-item .q-i{flex:1;min-width:0;line-height:1.3}
+.q-item .q-i{flex:1;min-width:0;line-height:1.3;overflow-wrap:anywhere}
+.q-item .q-cust{display:block;font-size:16px;margin-top:6px}
 .q-item .q-i small{display:block;color:var(--muted);font-size:13px;line-height:1.3;margin-top:3px}
 
 /* search / fold */
@@ -1322,7 +1331,7 @@ function scanPanel(type) {
     <form class="scanform" data-form="scan" data-type="${type}" novalidate>
       <label for="code">Barcode ticket atau no plat</label>
       <div class="scan-row">
-        <input class="inp" id="code" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go" placeholder="Scan atau ketik TKT-…">
+        <input class="inp" id="code" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go" placeholder="Ticket / no plat">
         <button type="button" class="ibtn" data-act="scan-cam" data-type="${type}" aria-label="Buka kamera untuk scan">${icon('camera')}</button>
       </div>
       <div id="scanPreview" aria-live="polite"></div>
@@ -1605,7 +1614,7 @@ VIEWS.ticket = {
       ? `<p class="found-h" style="margin-top:14px" role="status">Sudah punya ticket (${done.length})${note ? '. ' + esc(note) : ''}</p><div class="found-grid">${done.map(foundCard).join('')}</div>`
       : note ? `<p class="found-h" style="margin-top:14px" role="status">${esc(note)}</p>` : '';
     $('#pendingPlans').innerHTML = L.length ? L.map(p => `<div class="q-item">
-        <div class="q-i">${plate(p.noPlat)}<small>${p.tanggal === besok ? '<span class="badge b-blue">Besok</span> ' : p.tanggal !== today ? esc(p.tanggal) + ' · ' : ''}${[p.waktu, p.driver, tripInfo(p)].filter(Boolean).map(esc).join(' · ')}</small></div>
+        <div class="q-i">${plate(p.noPlat)}${p.customer ? `<b class="q-cust">${esc(p.customer)}</b>` : ''}<small>${p.tanggal === besok ? '<span class="badge b-blue">Besok</span> ' : p.tanggal !== today ? esc(p.tanggal) + ' · ' : ''}${[p.waktu, p.jenisTransaksi, p.jenisTruck].filter(Boolean).map(esc).join(' · ')}</small><small>${[p.noPoDo, p.origin && 'Origin ' + p.origin, p.driver].filter(Boolean).map(esc).join(' · ')}</small></div>
         <button class="btn btn-green btn-sm" data-act="mk-ticket" data-no="${esc(p.no)}">${icon('ticket')}Buat</button></div>`).join('')
       : done.length ? '' : `<div class="empty">${icon('check')}${S.filter ? '<b>Tidak ada plan yang cocok</b><span>Periksa ejaan no plat atau customer.</span>' : '<b>Semua plan sudah punya ticket</b><span>Truk datang tanpa plan? Buat ticket manual di bawah.</span>'}</div>`;
   }
@@ -1735,7 +1744,7 @@ function renderFound() {
 
 /* ----- Monitor (semua role) ----- */
 VIEWS.monitor = {
-  html: () => `<div class="search find">${icon('search')}<input class="inp" id="findBox" type="search" placeholder="Cari status: no plat, PO/DO, ticket, customer" aria-label="Cari status ticket" autocomplete="off" enterkeyhint="search"></div>
+  html: () => `<div class="search find">${icon('search')}<input class="inp" id="findBox" type="search" placeholder="Cari plat, PO/DO, ticket" aria-label="Cari status ticket" autocomplete="off" enterkeyhint="search"></div>
     <div id="found" hidden></div><div class="kpis" id="kpis"></div><div class="board" id="board"></div>`,
   mount() { findInput(''); $('#findBox').addEventListener('input', e => findInput(e.target.value)); },
   refresh() {
