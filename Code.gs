@@ -174,8 +174,12 @@ function apiCall(req) {
     try {
       return { ok: true, data: w.fn(payload, req) };
     } finally {
-      try { CacheService.getScriptCache().remove(DASH_KEY); } catch (e) { /* abaikan */ }
-      lock.releaseLock();
+      try {
+        SpreadsheetApp.flush();   // tulisan harus sudah tersimpan sebelum giliran berikutnya membaca
+      } finally {
+        try { CacheService.getScriptCache().remove(DASH_KEY); } catch (e) { /* abaikan */ }
+        lock.releaseLock();
+      }
     }
   } catch (err) {
     if (!(err instanceof UserError)) console.error(err && err.stack ? err.stack : err);
@@ -262,11 +266,11 @@ function formatSheet_(sh, name) {
   sh.autoResizeColumns(1, headers.length);
 }
 
-// Baca baris data terakhir (maks MAX_ROWS_READ) -> [{row: nomorBarisSheet, v: [...]}]
+// Tickets dibaca seluruhnya (ticket aktif & riwayat tidak boleh terpotong); sheet lain maks MAX_ROWS_READ -> [{row: nomorBarisSheet, v: [...]}]
 function readRows_(sh, nCols) {
   const last = sh.getLastRow();
   if (last < 2) return [];
-  const start = Math.max(2, last - MAX_ROWS_READ + 1);
+  const start = sh.getName() === SHEETS.TICKET ? 2 : Math.max(2, last - MAX_ROWS_READ + 1);
   const values = sh.getRange(start, 1, last - start + 1, nCols).getValues();
   return values.map(function (v, i) { return { row: start + i, v: v }; });
 }
@@ -583,7 +587,7 @@ function tickets_() {
   const from = daysAgoStr_(DAYS_BACK);
   return readRows_(sheet_(SHEETS.TICKET), HEADERS.Tickets.length)
     .map(toTicket_)
-    .filter(function (t) { return t.ticketId && t.status !== ST.VOID && (isActive_(t) || t.tanggal >= from); });
+    .filter(function (t) { return t.ticketId && t.status !== ST.VOID && (isActive_(t) || t.tanggal >= from || t.outAt.slice(0, 10) >= from); });
 }
 
 // Membuka spreadsheet ALL OPS adalah bagian paling lambat, jadi hasilnya disimpan 60 detik (khusus tampilan)
@@ -622,7 +626,7 @@ function addPlan_(d, req) {
     driver: '',
     customer: clean_(d.customer, 60, 'Customer', true),
     origin: clean_(d.origin, 80, 'Origin', false),
-    noPoDo: clean_(d.noPoDo, 40, 'No PO/DO', true),
+    noPoDo: clean_(d.noPoDo, 200, 'No PO/DO', true),
     jenisTransaksi: oneOf_(d.jenisTransaksi, TRX_TYPES, 'Jenis transaksi'),
     jenisTruck: oneOf_(d.jenisTruck, TRUCK_TYPES, 'Jenis truck'),
     jenisBarang: '',
@@ -790,7 +794,7 @@ function ticketManual_(d, req) {
     driver: clean_(d.driver, 60, 'Driver', true),
     customer: clean_(d.customer, 60, 'Customer', true),
     origin: clean_(d.origin, 80, 'Origin', false),
-    noPoDo: clean_(d.noPoDo, 40, 'No PO/DO', true),
+    noPoDo: clean_(d.noPoDo, 200, 'No PO/DO', true),
     jenisTransaksi: oneOf_(d.jenisTransaksi, TRX_TYPES, 'Jenis transaksi'),
     jenisTruck: oneOf_(d.jenisTruck, TRUCK_TYPES, 'Jenis truck'),
     jenisBarang: '',
