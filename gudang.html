@@ -237,7 +237,7 @@ body.full .panel .ship{display:block;max-height:none;border:0}
     <div class="legend" id="legend" title="Batas: antre 30/60 mnt, bongkar 45/60 mnt, selesai belum keluar 10/20 mnt"><span><i style="--c:var(--green)"></i>Normal</span><span><i style="--c:#e9b020"></i>Perhatian</span><span><i style="--c:#d8432f"></i>Terlambat</span></div>
     <div class="ctrl left">
       <button id="rot" class="txt" type="button" aria-pressed="false" title="Ganti sisi tampak gudang">Depan</button>
-      <button id="tod" class="txt" type="button" title="Waktu: Auto / Siang / Sore / Malam">Auto</button>
+      <button id="tod" class="txt" type="button" title="Waktu: Auto (ikut jam WIB) / Siang / Sore / Malam">Auto</button>
     </div>
     <div class="ctrl">
       <button id="full" type="button" aria-pressed="false" aria-label="Peta layar penuh" title="Peta layar penuh"><svg class="i-max" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg><svg class="i-min" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5"/></svg></button>
@@ -926,6 +926,8 @@ function drawBays(){
 /* ---- siang/malam, cahaya, kehidupan sekitar ---- */
 var CLK=0, tod={mode:'auto',t:.3};
 var TODM=['auto','siang','sore','malam'], TODL={auto:'Auto',siang:'Siang',sore:'Sore',malam:'Malam'}, TODT={siang:.3,sore:.585,malam:.82};
+/* mode Auto mengikuti jam asli WIB: t .3 = 12.00, .8 = 00.00 */
+function wibT(){ var a=tfs.format(new Date()).split(':'), h=+a[0]+a[1]/60+a[2]/3600; return (.3+(h-12)/24+1)%1; }
 function sstep(a,b,x){x=clamp((x-a)/(b-a),0,1);return x*x*(3-2*x)}
 function sunInfo(){
   var s=Math.cos((tod.t-.3)*Math.PI*2);
@@ -1839,8 +1841,8 @@ else{ setTimeout(function(){ if(!gotData){ F.plans={}; demoPlans().forEach(funct
 var last=performance.now(), clockT=0;
 function frame(now){
   var dt=Math.min(.1,(now-last)/1000); last=now;
-  if(!paused){ updFac(F,dt); updWk(dt); updSc(dt); CLK+=dt; if(tod.mode==='auto') tod.t=(tod.t+dt/180)%1; }
-  if(tod.mode!=='auto') tod.t=TODT[tod.mode];
+  if(!paused){ updFac(F,dt); updWk(dt); updSc(dt); CLK+=dt; }
+  tod.t=tod.mode==='auto'?wibT():TODT[tod.mode];
   render(); ui(false);
   clockT-=dt; if(clockT<=0){clockT=.5;$('#clock').textContent=tfs.format(new Date());}
   requestAnimationFrame(frame);
