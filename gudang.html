@@ -994,19 +994,73 @@ function updWk(dt){
     w.x=a[0]+(b[0]-a[0])*w.u; w.y=a[1]+(b[1]-a[1])*w.u;
   });
 }
+/* orang: kaki dan lengan berengsel, badan bahu-pinggang, sepatu, helm / topi.
+   o = {x,y,dx,dy (arah hadap),mv,ph,top,pants,vest?,cap?,guard?} */
+function drawPerson(o){
+  var sg=rot?-1:1, dx=o.dx, dy=o.dy, px=-dy, py=dx;                       // px,py = arah samping
+  var t=CLK*7+o.ph, sw=o.mv?Math.sin(t):0, bob=o.mv?Math.abs(Math.cos(t))*.05:0;
+  var front=sg*(dx+dy)>0, near=sg*(px+py)>=0?1:-1;                        // sisi badan yang dekat pandangan
+  function at(f,l,z){ return P(o.x+dx*f+px*l, o.y+dy*f+py*l, z); }
+  function w(k,min){ return Math.max(min||1,S*k); }
+  function dot(p,r,fill){ ctx.fillStyle=fill; ctx.beginPath(); ctx.arc(p[0],p[1],r,0,7); ctx.fill(); }
+  var skin='rgb(226,180,142)', shoe='rgb(24,26,32)';
+  flat(o.x+.15,o.y+.1,1,.65,0,0,T.shade);
+  function leg(k){
+    var a=sw*k, lift=o.mv?Math.max(0,Math.cos(t)*k)*.14:0;
+    var hip=at(0,.13*k,.98+bob), knee=at(a*.2+lift*.9,.14*k,.55+lift*.5), foot=at(a*.36,.15*k,.1+lift);
+    line(hip,knee,o.pants,w(.2,1.4)); line(knee,foot,o.pants,w(.17,1.2));
+    line(foot,at(a*.36+.22,.15*k,.07+lift),shoe,w(.15,1.2));
+  }
+  function arm(k){
+    var a=-sw*k*.7, sh=at(0,.31*k,1.62+bob), el, hand;
+    if(o.guard&&k===-1){ el=at(.14,.38*k,1.3+bob); hand=at(.46,.34*k,1.24+bob); }          // tangan pemegang senter
+    else { el=at(a*.16,.4*k,1.28+bob); hand=at(a*.38,.41*k,1.0+bob+Math.abs(a)*.08); }
+    line(sh,el,o.top,w(.16,1.2)); line(el,hand,o.top,w(.13,1)); dot(hand,w(.075,.8),skin);
+    if(o.guard&&k===-1){ line(hand,at(.74,.34*k,1.24+bob),'rgb(40,44,54)',w(.13,1.2)); dot(at(.76,.34*k,1.24+bob),w(.07,.8),'rgb(255,240,180)'); }
+  }
+  leg(-near); arm(-near); leg(near);
+  var body=[at(0,-.2,.95+bob),at(0,.2,.95+bob),at(0,.33,1.66+bob),at(0,.12,1.76+bob),at(0,-.12,1.76+bob),at(0,-.33,1.66+bob)];
+  var fill=o.vest?col(o.vest,front?1:.9):o.top;
+  line(at(0,0,1.05+bob),at(0,0,1.6+bob),fill,w(.34,2.2));                  // tebal badan saat dilihat dari samping
+  poly(body,fill,fill,w(.1,1));
+  if(o.vest){
+    [1.14,1.34].forEach(function(z){ line(at(0,-.23,z+bob),at(0,.23,z+bob),'rgba(240,244,248,.95)',w(.07,.8)); });   // pita reflektif
+    if(front) line(at(.02,0,1.04+bob),at(.02,0,1.72+bob),'rgba(30,36,48,.7)',w(.04,.6));                              // ritsleting
+    else line(at(0,-.14,1.36+bob),at(0,-.2,1.66+bob),'rgba(240,244,248,.95)',w(.06,.7));
+  }
+  if(o.guard){
+    line(at(0,-.23,1.03+bob),at(0,.23,1.03+bob),'rgb(14,16,22)',w(.11,1.2));                                          // sabuk
+    if(front){
+      dot(at(.03,0,1.03+bob),w(.06,.7),'rgb(214,180,80)');                                                            // gesper
+      dot(at(.03,.15,1.5+bob),w(.05,.7),'rgb(232,196,84)');                                                           // lencana
+      line(at(.02,0,1.12+bob),at(.02,0,1.7+bob),'rgba(200,214,240,.55)',w(.035,.5));                                  // kancing
+    } else {
+    }
+    dot(at(0,-.27,1.68+bob),w(.035,.5),'rgb(232,196,84)'); dot(at(0,.27,1.68+bob),w(.035,.5),'rgb(232,196,84)');          // tanda pangkat
+  }
+  arm(near);
+  if(o.guard&&!front){ var p=at(0,0,1.45+bob); ctx.fillStyle='rgb(240,244,250)';
+    if(S>=20) ftextAt(p,'SECURITY',S*.13); else ctx.fillRect(p[0]-w(.2,1.5),p[1]-w(.05,.5),w(.4,3),w(.1,1)); }
+  var h=at(0,0,2.02+bob), r=w(.23,1.7);
+  line(at(0,0,1.74+bob),at(0,0,1.86+bob),skin,w(.13,1));                  // leher
+  dot(h,r,skin);
+  if(front){ var f=at(1,0,2.02+bob), ex=h[0]+(f[0]-h[0]>0?1:-1)*r*.3; dot([ex-r*.27,h[1]+r*.12],Math.max(.5,r*.11),shoe); dot([ex+r*.27,h[1]+r*.12],Math.max(.5,r*.11),shoe); }
+  else dot([h[0],h[1]-r*.05],r*.9,o.cap?'rgb(30,26,26)':'rgb(48,36,30)');   // rambut
+  var hat=o.cap||'rgb(246,248,251)';
+  ctx.fillStyle=hat; ctx.beginPath(); ctx.arc(h[0],h[1]-r*.3,r*(o.cap?1.08:1.18),Math.PI,0); ctx.fill();
+  if(o.cap){
+    line([h[0]-r,h[1]-r*.32],[h[0]+r,h[1]-r*.32],hat,w(.08,.8));
+    if(front) line(at(.16,0,2.14+bob),at(.4,0,2.1+bob),hat,w(.09,1));      // lidah topi
+    if(front) dot([h[0],h[1]-r*.8],w(.055,.6),'rgb(232,196,84)');
+  } else {
+    line([h[0]-r*1.4,h[1]-r*.28],[h[0]+r*1.4,h[1]-r*.28],hat,w(.08,.9));   // bibir helm
+    line([h[0],h[1]-r*1.4],[h[0],h[1]-r*.5],'rgba(120,132,150,.55)',w(.04,.5));
+  }
+}
+function ftextAt(p,txt,size){ ctx.font='800 '+size+'px "Barlow",system-ui,sans-serif'; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillText(txt,p[0],p[1]); }
 function drawWk(w){
-  var sw=w.mv?Math.sin(CLK*7+w.ph)*.14:0, bob=w.mv?Math.abs(Math.sin(CLK*7+w.ph))*.04:0;
-  var dx=w.p[1][0]-w.p[0][0], dy=w.p[1][1]-w.p[0][1], l=Math.hypot(dx,dy)||1; dx=dx/l*w.dir; dy=dy/l*w.dir;
-  flat(w.x+.15,w.y+.1,.9,.5,0,0,T.shade);
-  ctx.lineCap='round';
-  var lw=Math.max(1.2,S*.15), a=P(w.x+dx*sw,w.y+dy*sw,0), a2=P(w.x+dx*sw,w.y+dy*sw,.85+bob), b=P(w.x-dx*sw,w.y-dy*sw,0), b2=P(w.x-dx*sw,w.y-dy*sw,.85+bob);
-  ctx.strokeStyle='rgb(36,44,58)'; ctx.lineWidth=lw;
-  ctx.beginPath(); ctx.moveTo(a[0],a[1]); ctx.lineTo(a2[0],a2[1]); ctx.moveTo(b[0],b[1]); ctx.lineTo(b2[0],b2[1]); ctx.stroke();
-  var t0=P(w.x,w.y,.85+bob), t1=P(w.x,w.y,1.6+bob);
-  ctx.strokeStyle=col(w.vest,1); ctx.lineWidth=Math.max(2,S*.36); ctx.beginPath(); ctx.moveTo(t0[0],t0[1]); ctx.lineTo(t1[0],t1[1]); ctx.stroke();
-  ctx.strokeStyle='rgba(235,240,245,.85)'; ctx.lineWidth=Math.max(.8,S*.07); var m=P(w.x,w.y,1.15+bob); ctx.beginPath(); ctx.moveTo(m[0]-S*.16,m[1]); ctx.lineTo(m[0]+S*.16,m[1]); ctx.stroke();
-  var h=P(w.x,w.y,1.92+bob); ctx.fillStyle='rgb(226,180,142)'; ctx.beginPath(); ctx.arc(h[0],h[1],S*.2,0,7); ctx.fill();
-  ctx.fillStyle='rgb(245,247,250)'; ctx.beginPath(); ctx.arc(h[0],h[1]-S*.03,S*.22,Math.PI,0); ctx.fill();
+  var dx=w.p[1][0]-w.p[0][0], dy=w.p[1][1]-w.p[0][1], l=Math.hypot(dx,dy)||1;
+  drawPerson({x:w.x,y:w.y,dx:dx/l*w.dir,dy:dy/l*w.dir,mv:w.mv,ph:w.ph,top:'rgb(48,66,98)',pants:'rgb(36,44,58)',vest:w.vest});
 }
 /* satu security patroli keliling di dalam pagar: di luar gedung, parkir, dan jalur sejajar truk.
    Berhenti sebentar di tiap sudut dan di gerbang, dan menunggu bila ada truk di dekatnya. */
@@ -1028,17 +1082,7 @@ function updPatrol(dt){
   PT.x+=PT.dx*step; PT.y+=PT.dy*step; PT.mv=true;
 }
 function drawPatrol(){
-  var x=PT.x, y=PT.y, sw=PT.mv?Math.sin(CLK*7)*.2:0, bob=PT.mv?Math.abs(Math.sin(CLK*7))*.05:0;
-  var navy='rgb(30,44,86)', dark='rgb(18,22,34)';
-  flat(x+.15,y+.1,1,.6,0,0,T.shade);
-  [1,-1].forEach(function(k){ line(P(x+PT.dx*sw*k,y+PT.dy*sw*k,0),P(x,y,.95+bob),dark,Math.max(1.4,S*.19)); });   // kaki
-  line(P(x,y,.95+bob),P(x,y,1.78+bob),navy,Math.max(2.4,S*.46));                                                // seragam
-  var bl=P(x,y,1.08+bob), bw=Math.max(2,S*.46); ctx.fillStyle='rgb(240,244,250)'; ctx.fillRect(bl[0]-bw/2,bl[1]-S*.05,bw,Math.max(1,S*.1));   // sabuk putih
-  var h=P(x,y,2.14+bob), r=Math.max(1.6,S*.23);
-  ctx.fillStyle='rgb(226,180,142)'; ctx.beginPath(); ctx.arc(h[0],h[1],r,0,7); ctx.fill();
-  ctx.fillStyle=dark; ctx.beginPath(); ctx.arc(h[0],h[1]-r*.25,r*1.08,Math.PI,0); ctx.fill();                   // topi
-  line(P(x,y,2.24+bob),P(x+PT.dx*.34,y+PT.dy*.34,2.2+bob),dark,Math.max(1,S*.09));                              // lidah topi
-  line(P(x,y,1.62+bob),P(x+PT.dx*.5,y+PT.dy*.5,1.25+bob),navy,Math.max(1.2,S*.15));                             // tangan pegang senter
+  drawPerson({x:PT.x,y:PT.y,dx:PT.dx,dy:PT.dy,mv:PT.mv,ph:0,top:'rgb(30,46,92)',pants:'rgb(22,28,46)',cap:'rgb(16,20,34)',guard:true});
 }
 
 /* lalu lintas hiasan: satu lajur, satu arah, warna dan jarak acak. Sengaja jarang (maks 4)
