@@ -1575,7 +1575,8 @@ var SHIFTS=[
 /* lembur: jumlah motor yang tetap parkir selama masih ada truk di lokasi, paling lama sampai jam ini */
 var LEMBUR_SAMPAI=8*3600;
 var MOTO_COL=[[38,42,50],[38,42,50],[176,52,44],[44,88,160],[150,158,170]];
-var MOTO_AISLE=40.25, MOTO_SPD=6.5, SHIFT_BIKES=[], motoGap=0, motoInit=false;
+var PINTU=[50.9,16.4];   // pintu kantor berkanopi biru
+var MOTO_AISLE=40.25, MOTO_SPD=6.5, JALAN_SPD=2.6, SHIFT_BIKES=[], motoGap=0, motoInit=false;
 (function(){
   var no=0;
   SHIFTS.forEach(function(sh,si){
@@ -1584,7 +1585,9 @@ var MOTO_AISLE=40.25, MOTO_SPD=6.5, SHIFT_BIKES=[], motoGap=0, motoInit=false;
       var slot=(no*17+5)%46, x=52.1+(slot%23)*.65, y=MOTO_ROW[slot<23?0:1];
       // jalan raya -> gerbang -> lorong di antara truk dan baris motor -> petak
       var rt=mkRoute(sampleRoute([[SPAWN_X,ROAD_Y],[GATE_IN,ROAD_Y],[GATE_IN,38.4],[50.2,38.4],[51.6,MOTO_AISLE],[x,MOTO_AISLE],[x,y]],1.2));
-      SHIFT_BIKES.push({shift:si+1,x:x,y:y,sx:x,sy:y,h:-Math.PI/2,rt:rt,s:0,st:'out',wait:0,c:MOTO_COL[(no*7)%MOTO_COL.length],in:jam(sh.masuk,i),outAt:jam(sh.pulang,i),lembur:i>=sh.n-(sh.lembur||0)});
+      // jalan kaki: petak motor -> lorong -> lurus ke pintu kantor
+      var kaki=mkRoute(cleanPts([[x,y],[x,MOTO_AISLE],[PINTU[0],MOTO_AISLE],PINTU]));
+      SHIFT_BIKES.push({kaki:kaki,u:0,walk:null,shift:si+1,x:x,y:y,sx:x,sy:y,h:-Math.PI/2,rt:rt,s:0,st:'out',wait:0,c:MOTO_COL[(no*7)%MOTO_COL.length],in:jam(sh.masuk,i),outAt:jam(sh.pulang,i),lembur:i>=sh.n-(sh.lembur||0)});
     }
   });
 })();
@@ -1604,30 +1607,86 @@ function updMoto(dt){
   motoGap-=dt;
   // saat halaman dibuka (atau tab lama tidak aktif) langsung tampilkan kondisi jam sekarang
   if(!motoInit||due.length>4){ (motoInit?due:SHIFT_BIKES).forEach(function(b){ b.st=hadir(b,t)||lembur(b,t)?'parked':'out'; b.x=b.sx; b.y=b.sy; b.h=-Math.PI/2; }); motoInit=true; }
-  else if(due.length&&motoGap<=0){ var d=due[0]; motoGap=3; d.wait=0; if(d.st==='out'){ d.st='in'; d.s=0; } else { d.st='leave'; d.s=d.rt.len; } }
+  else if(due.length&&motoGap<=0){ var d=due[0]; motoGap=3; d.wait=0; if(d.st==='out'){ d.st='in'; d.s=0; } else { d.st='walkOut'; d.u=d.kaki.len; setWalk(d,-1); } }
   SHIFT_BIKES.forEach(function(b){
+    if(b.st==='walkIn'||b.st==='walkOut'){ updWalk(b,dt); return; }
     if(b.st!=='in'&&b.st!=='leave') return;
     var dir=b.st==='in'?1:-1, ahead=routePose(b.rt,clamp(b.s+dir*1.6,0,b.rt.len));
     if(b.wait<6&&motoYield(ahead[0],ahead[1])){ b.wait+=dt; return; }   // beri jalan truk
     b.s=clamp(b.s+dir*MOTO_SPD*dt,0,b.rt.len);
     var q=routePose(b.rt,b.s); b.x=q[0]; b.y=q[1]; b.h=q[2]+(dir<0?Math.PI:0);
-    if(dir>0&&b.s>=b.rt.len){ b.st='parked'; b.x=b.sx; b.y=b.sy; b.h=-Math.PI/2; }
+    if(dir>0&&b.s>=b.rt.len){ b.st='walkIn'; b.x=b.sx; b.y=b.sy; b.h=-Math.PI/2; b.u=0; b.wait=0; setWalk(b,1); }
     else if(dir<0&&b.s<=0) b.st='out';
   });
 }
-function motoCount(){ return SHIFT_BIKES.filter(function(b){return b.st==='parked'}).length; }
+function setWalk(b,dir){
+  var q=routePose(b.kaki,b.u);
+  b.walk={x:q[0],y:q[1],dx:Math.cos(q[2])*dir,dy:Math.sin(q[2])*dir,mv:true,ph:b.walk?b.walk.ph:(b.in%60)/10};
+}
+function updWalk(b,dt){
+  var dir=b.st==='walkIn'?1:-1, q=routePose(b.kaki,clamp(b.u+dir*1.2,0,b.kaki.len));
+  if(b.wait<6&&motoYield(q[0],q[1])){ b.wait+=dt; b.walk.mv=false; return; }
+  b.u=clamp(b.u+dir*JALAN_SPD*dt,0,b.kaki.len); setWalk(b,dir);
+  if(dir>0&&b.u>=b.kaki.len) b.st='parked';                      // masuk pintu
+  else if(dir<0&&b.u<=0){ b.st='leave'; b.s=b.rt.len; b.wait=0; }   // sampai di motor, berangkat
+}
+function motoCount(){ return SHIFT_BIKES.filter(function(b){return b.st==='parked'||b.st==='walkIn'||b.st==='walkOut'}).length; }
+function drawKaryawan(b){
+  var w=b.walk;
+  drawPerson({x:w.x,y:w.y,dx:w.dx,dy:w.dy,mv:w.mv,ph:w.ph,top:'rgb(48,66,98)',pants:'rgb(36,44,58)',vest:b.shift===1?[255,132,24]:[250,198,30]});
+  var h=P(w.x-w.dy*.55,w.y+w.dx*.55,.95); ctx.fillStyle=col(b.c,1.1); ctx.beginPath(); ctx.arc(h[0],h[1],Math.max(1.2,S*.2),0,7); ctx.fill();   // helm motor ditenteng
+}
 function drawBike(b){
-  var ride=b.st!=='parked', x=b.x, y=b.y, h=b.h, hx=Math.cos(h), hy=Math.sin(h), tyre=[22,25,32];
+  var ride=b.st==='in'||b.st==='leave', x=b.x, y=b.y, hx=Math.cos(b.h), hy=Math.sin(b.h), sg=rot?-1:1;
+  var near=sg*(hx-hy)>=0?1:-1;                       // sisi motor yang terlihat
+  var fwd=sg*(hx+hy)>0;                              // moncong menghadap ke arah pandangan
+  function at(f,l,z){ return P(x+hx*f-hy*l, y+hy*f+hx*l, z); }
+  function w(k,min){ return Math.max(min||1,S*k); }
+  function dot(p,r,fill){ ctx.fillStyle=fill; ctx.beginPath(); ctx.arc(p[0],p[1],r,0,7); ctx.fill(); }
+  function roda(f){
+    var ring=function(r,fill){ var q=[],i,a; for(i=0;i<14;i++){ a=i/14*6.2832; q.push(at(f+Math.cos(a)*r,0,.3+Math.sin(a)*r)); } poly(q,fill,fill,w(.07,.8)); };
+    ring(.3,col(TYRE,1)); ring(.16,col(HUB,1)); ring(.06,col(DARK,1.4));
+  }
+  function kaki(k){
+    var hip=at(-.16,.1*k,.9), knee=at(.2,.2*k,.82), foot=at(.14,.21*k,.4);
+    line(hip,knee,'rgb(44,56,86)',w(.19,1.4)); line(knee,foot,'rgb(44,56,86)',w(.15,1.2));
+    line(foot,at(.34,.21*k,.37),'rgb(24,26,32)',w(.12,1));
+  }
+  function lengan(k){
+    var sh=at(.02,.24*k,1.42), el=at(.2,.3*k,1.14), hand=at(.34,.26*k,1.03);
+    line(sh,el,'rgb(62,74,100)',w(.14,1.1)); line(el,hand,'rgb(62,74,100)',w(.12,1)); dot(hand,w(.07,.7),col(DARK,1));
+  }
   ctx.globalAlpha=ride?clamp((SPAWN_X-x)/6,0,1):1;
-  flat(x+.1,y+.1,1.2,.4,h,0,T.shade);
-  var part=function(k,z,len,wid,ht,c,top){ rbox(x+hx*k,y+hy*k,z,len,wid,ht,h,c,top||c); };
-  var fwd=(rot?-1:1)*(hx+hy)>0, wheelAt=function(k){ part(k,0,.34,.16,.38,tyre); };
-  wheelAt(fwd?-.42:.42);
-  part(0,.2,.72,.3,.34,b.c,lt(b.c,1.2));
-  part(-.14,.54,.42,.22,.1,[30,34,42],[44,48,58]);
-  part(.34,.54,.08,.48,.2,[58,64,76],[90,98,112]);
-  if(ride){ part(-.1,.62,.3,.34,.62,[62,72,94],[78,90,116]); part(-.04,1.24,.3,.3,.3,b.c,lt(b.c,1.3)); }
-  wheelAt(fwd?.42:-.42);
+  flat(x+.1,y+.12,1.5,.55,b.h,0,T.shade);
+  roda(fwd?-.46:.46);
+  if(ride){ kaki(-near); lengan(-near); }
+  // bodi: dua sisi profil yang disambung, supaya tetap berisi dari sudut mana pun
+  var prof=[[-.22,.34],[.2,.3],[.5,.6],[.4,.8],[.08,.66],[-.12,.72],[-.5,.84],[-.56,.66]];
+  var sisi=function(l){ return prof.map(function(p){return at(p[0],l,p[1])}); };
+  poly(sisi(-.15*near),col(b.c,.7),col(b.c,.55),.6);
+  prof.forEach(function(p,i){ var q=prof[(i+1)%prof.length];
+    poly([at(p[0],-.15,p[1]),at(q[0],-.15,q[1]),at(q[0],.15,q[1]),at(p[0],.15,p[1])],col(b.c,1.05),col(b.c,.8),.5); });
+  poly(sisi(.15*near),col(b.c,.95),col(b.c,.6),.6);
+  line(at(-.48,0,.84),at(-.04,0,.76),col(DARK,1),w(.17,1.2));                       // jok
+  line(at(-.1,.17*near,.36),at(-.56,.17*near,.3),col(HUB,.8),w(.08,.8));             // knalpot
+  line(at(.46,0,.32),at(.34,0,1.02),col(DARK,1.3),w(.09,1));                         // garpu depan
+  line(at(.34,-.3,1.04),at(.34,.3,1.04),col(DARK,1),w(.07,.9));                      // setang
+  dot(at(.34,.32*near,1.15),w(.06,.6),col(GLASS,1.3));                               // spion
+  dot(at(.52,0,.72),w(.08,.8),'rgb(255,240,180)');                                   // lampu depan
+  dot(at(-.57,0,.74),w(.07,.7),'rgb(224,52,44)');                                    // lampu belakang
+  if(ride){
+    var jaket=b.shift===1?[255,132,24]:[250,198,30];                                 // rompi per shift
+    kaki(near);
+    line(at(-.18,0,.94),at(.02,0,1.46),col(jaket,1),w(.36,2.2));                     // badan
+    line(at(-.14,.17*near,1.08),at(-.02,.17*near,1.38),'rgba(240,244,248,.95)',w(.06,.7));   // pita reflektif
+    if(!fwd) line(at(-.3,0,.96),at(-.2,0,1.34),col(DARK,1.5),w(.24,1.6));            // tas punggung
+    lengan(near);
+    var h=at(.08,0,1.73), r=w(.23,1.8);
+    dot(h,r,col(b.c,1.12));
+    if(fwd) line(at(.24,-.14,1.72),at(.24,.14,1.72),col(GLASS,1),w(.13,1));          // kaca helm
+    line([h[0]-r*.6,h[1]-r*.55],[h[0]+r*.2,h[1]-r*.8],'rgba(255,255,255,.6)',w(.04,.6));    // kilap helm
+  }
+  roda(fwd?.46:-.46);
   ctx.globalAlpha=1;
 }
 var CARS_PRIBADI=CAR_SPOT.map(function(y,i){
@@ -1688,7 +1747,10 @@ function drawDynamic(near){
   items.push({k:UB.x+UB.y,y:UB.y,x:UB.x,f:drawUtil});
   items.push({k:83.4,y:42.9,f:drawGuard}); items.push({k:90.5,y:42.9,f:drawRest});
   items.push({k:28,y:36,f:drawMoto});
-  SHIFT_BIKES.forEach(function(b){ if(b.st!=='out') items.push({k:b.x+b.y,y:b.y,x:b.x,f:function(){drawBike(b)}}); });
+  SHIFT_BIKES.forEach(function(b){
+    if(b.st!=='out') items.push({k:b.x+b.y,y:b.y,x:b.x,f:function(){drawBike(b)}});
+    if(b.st==='walkIn'||b.st==='walkOut'){ var w=b.walk; items.push({k:w.x+w.y+.3,y:w.y,x:w.x,f:function(){drawKaryawan(b)}}); }
+  });
   CARS_PRIBADI.forEach(function(m){items.push({k:m.x+m.y,y:m.y,x:m.x,f:function(){drawRoadCar(m)}})});
   WK.forEach(function(w){items.push({k:w.x+w.y+.3,y:w.y,x:w.x,f:function(){drawWk(w)}})});
   items.push({k:PT.x+PT.y+.3,y:PT.y,x:PT.x,f:drawPatrol});
