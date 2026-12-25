@@ -1066,7 +1066,7 @@ function drawPerson(o){
 function ftextAt(p,txt,size){ ctx.font='800 '+size+'px "Barlow",system-ui,sans-serif'; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillText(txt,p[0],p[1]); }
 function drawWk(w){
   var dx=w.p[1][0]-w.p[0][0], dy=w.p[1][1]-w.p[0][1], l=Math.hypot(dx,dy)||1;
-  drawPerson({x:w.x,y:w.y,dx:dx/l*w.dir,dy:dy/l*w.dir,mv:w.mv,ph:w.ph,top:'rgb(48,66,98)',pants:'rgb(36,44,58)',vest:w.vest});
+  drawPerson({x:w.x,y:w.y,dx:dx/l*w.dir,dy:dy/l*w.dir,mv:w.mv,ph:w.ph,top:col(KAOS,1),pants:'rgb(36,44,58)'});
 }
 /* satu security patroli keliling di dalam pagar: di luar gedung, parkir, dan jalur sejajar truk.
    Berhenti sebentar di tiap sudut dan di gerbang, dan menunggu bila ada truk di dekatnya. */
@@ -1252,6 +1252,13 @@ function drawLight(inf){
         ctx.fillStyle=g; ctx.beginPath(); q.forEach(function(z,k){ if(k)ctx.lineTo(z[0],z[1]); else ctx.moveTo(z[0],z[1]); }); ctx.closePath(); ctx.fill();
         var hl=P(f0[0]-hv[0]*.6,f0[1]-hv[1]*.6,.8); glowDot(hl[0],hl[1],S*1.4,'255,246,210',.8*inf.n);
       }
+    });
+    SHIFT_BIKES.forEach(function(b){     // lampu motor hanya saat bergerak
+      if(b.st!=='in'&&b.st!=='leave')return;
+      var a=clamp((SPAWN_X-b.x)/6,0,1)*inf.n, hx=Math.cos(b.h), hy=Math.sin(b.h);
+      var hl=P(b.x+hx*.55,b.y+hy*.55,.72), tl=P(b.x-hx*.6,b.y-hy*.6,.74);
+      groundPool(b.x+hx*3,b.y+hy*3,2.6,'255,240,190',.75*a); groundPool(b.x+hx*1.5,b.y+hy*1.5,1.3,'255,246,214',.6*a);
+      glowDot(hl[0],hl[1],Math.max(6,S*1.3),'255,246,210',a); glowDot(tl[0],tl[1],Math.max(4,S*.7),'255,60,48',.9*a);
     });
     var fp=P(PT.x+PT.dx*.6,PT.y+PT.dy*.6,1.2); glowDot(fp[0],fp[1],S*.8,'255,246,210',.8*inf.n);
     groundPool(PT.x+PT.dx*3,PT.y+PT.dy*3,2.4,'255,244,200',.5*inf.n);                  // senter patroli
@@ -1575,6 +1582,7 @@ var SHIFTS=[
 /* lembur: jumlah motor yang tetap parkir selama masih ada truk di lokasi, paling lama sampai jam ini */
 var LEMBUR_SAMPAI=8*3600;
 var MOTO_COL=[[38,42,50],[38,42,50],[176,52,44],[44,88,160],[150,158,170]];
+var KAOS=[36,99,214];          // kaos biru semua karyawan
 var PINTU=[50.9,16.4];   // pintu kantor berkanopi biru
 var MOTO_AISLE=40.25, MOTO_SPD=6.5, JALAN_SPD=2.6, SHIFT_BIKES=[], motoGap=0, motoInit=false;
 (function(){
@@ -1633,7 +1641,7 @@ function updWalk(b,dt){
 function motoCount(){ return SHIFT_BIKES.filter(function(b){return b.st==='parked'||b.st==='walkIn'||b.st==='walkOut'}).length; }
 function drawKaryawan(b){
   var w=b.walk;
-  drawPerson({x:w.x,y:w.y,dx:w.dx,dy:w.dy,mv:w.mv,ph:w.ph,top:'rgb(48,66,98)',pants:'rgb(36,44,58)',vest:b.shift===1?[255,132,24]:[250,198,30]});
+  drawPerson({x:w.x,y:w.y,dx:w.dx,dy:w.dy,mv:w.mv,ph:w.ph,top:col(KAOS,1),pants:'rgb(36,44,58)'});
   var h=P(w.x-w.dy*.55,w.y+w.dx*.55,.95); ctx.fillStyle=col(b.c,1.1); ctx.beginPath(); ctx.arc(h[0],h[1],Math.max(1.2,S*.2),0,7); ctx.fill();   // helm motor ditenteng
 }
 function drawBike(b){
@@ -1654,7 +1662,7 @@ function drawBike(b){
   }
   function lengan(k){
     var sh=at(.02,.24*k,1.42), el=at(.2,.3*k,1.14), hand=at(.34,.26*k,1.03);
-    line(sh,el,'rgb(62,74,100)',w(.14,1.1)); line(el,hand,'rgb(62,74,100)',w(.12,1)); dot(hand,w(.07,.7),col(DARK,1));
+    line(sh,el,col(KAOS,1),w(.14,1.1)); line(el,hand,'rgb(226,180,142)',w(.11,1)); dot(hand,w(.07,.7),col(DARK,1));
   }
   ctx.globalAlpha=ride?clamp((SPAWN_X-x)/6,0,1):1;
   flat(x+.1,y+.12,1.5,.55,b.h,0,T.shade);
@@ -1675,10 +1683,8 @@ function drawBike(b){
   dot(at(.52,0,.72),w(.08,.8),'rgb(255,240,180)');                                   // lampu depan
   dot(at(-.57,0,.74),w(.07,.7),'rgb(224,52,44)');                                    // lampu belakang
   if(ride){
-    var jaket=b.shift===1?[255,132,24]:[250,198,30];                                 // rompi per shift
     kaki(near);
-    line(at(-.18,0,.94),at(.02,0,1.46),col(jaket,1),w(.36,2.2));                     // badan
-    line(at(-.14,.17*near,1.08),at(-.02,.17*near,1.38),'rgba(240,244,248,.95)',w(.06,.7));   // pita reflektif
+    line(at(-.18,0,.94),at(.02,0,1.46),col(KAOS,1),w(.36,2.2));                     // badan
     if(!fwd) line(at(-.3,0,.96),at(-.2,0,1.34),col(DARK,1.5),w(.24,1.6));            // tas punggung
     lengan(near);
     var h=at(.08,0,1.73), r=w(.23,1.8);
