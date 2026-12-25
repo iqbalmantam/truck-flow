@@ -1638,7 +1638,6 @@ function updWalk(b,dt){
   if(dir>0&&b.u>=b.kaki.len) b.st='parked';                      // masuk pintu
   else if(dir<0&&b.u<=0){ b.st='leave'; b.s=b.rt.len; b.wait=0; }   // sampai di motor, berangkat
 }
-function motoCount(){ return SHIFT_BIKES.filter(function(b){return b.st==='parked'||b.st==='walkIn'||b.st==='walkOut'}).length; }
 function drawKaryawan(b){
   var w=b.walk;
   drawPerson({x:w.x,y:w.y,dx:w.dx,dy:w.dy,mv:w.mv,ph:w.ph,top:col(KAOS,1),pants:'rgb(36,44,58)'});
@@ -1813,7 +1812,6 @@ function drawZoneLabels(){
   zonePill(56.9,26,'Parkir selesai bongkar · '+nd+'/'+LOT_N.done+(od?' · +'+od+' menunggu tempat':''),T.teal);
   zonePill(5.5,44.5,'Parkir waiting bongkar · '+nw+'/'+LOT_N.wait+(ow?' · +'+ow+' menunggu tempat':''),T.green);
   var tot=F.noTkTotal||0;
-  zonePill(70,39.5,'Motor karyawan · '+motoCount(),[176,128,20]);
   if(tot) zonePill(77.6,48.4,'Parkir luar · belum ticket · '+tot,[140,150,165]);
   if(S>=6.5) F.noTk.forEach(function(t){ var p=P(t.x,t.y,3.6); chip(p[0],p[1]-22,t.label,'',[140,150,165],false,'Belum ticket'); });
 }
@@ -1823,7 +1821,7 @@ function chipWidth(id,sub){
   return w;
 }
 function zoneRects(){   // kotak label area parkir, supaya label truk tidak menimpanya
-  return [[56.9,26],[10.75,44.5],[77.6,48.4],[70,39.5]].map(function(z){ var p=P(z[0],z[1],0); return [p[0]-90,p[1]-9,180,18]; });
+  return [[56.9,26],[10.75,44.5],[77.6,48.4]].map(function(z){ var p=P(z[0],z[1],0); return [p[0]-90,p[1]-9,180,18]; });
 }
 function drawLabels(){
   var items=[];
