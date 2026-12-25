@@ -1570,8 +1570,10 @@ var PARK=[], MOTO=[], CARS=[
    Jumlah dan jam tiap shift diubah di SHIFTS. out di atas 24 jam = lewat tengah malam. */
 var SHIFTS=[
   {n:14, masuk:[8*3600,8.5*3600],   pulang:[17*3600,17.5*3600]},
-  {n:12, masuk:[16.5*3600,17*3600], pulang:[25*3600,25.5*3600]}
+  {n:12, masuk:[16.5*3600,17*3600], pulang:[25*3600,25.5*3600], lembur:4}
 ];
+/* lembur: jumlah motor yang tetap parkir selama masih ada truk di lokasi, paling lama sampai jam ini */
+var LEMBUR_SAMPAI=8*3600;
 var MOTO_COL=[[38,42,50],[38,42,50],[176,52,44],[44,88,160],[150,158,170]];
 var MOTO_AISLE=40.25, MOTO_SPD=6.5, SHIFT_BIKES=[], motoGap=0, motoInit=false;
 (function(){
@@ -1582,12 +1584,14 @@ var MOTO_AISLE=40.25, MOTO_SPD=6.5, SHIFT_BIKES=[], motoGap=0, motoInit=false;
       var slot=(no*17+5)%46, x=52.1+(slot%23)*.65, y=MOTO_ROW[slot<23?0:1];
       // jalan raya -> gerbang -> lorong di antara truk dan baris motor -> petak
       var rt=mkRoute(sampleRoute([[SPAWN_X,ROAD_Y],[GATE_IN,ROAD_Y],[GATE_IN,38.4],[50.2,38.4],[51.6,MOTO_AISLE],[x,MOTO_AISLE],[x,y]],1.2));
-      SHIFT_BIKES.push({shift:si+1,x:x,y:y,sx:x,sy:y,h:-Math.PI/2,rt:rt,s:0,st:'out',wait:0,c:MOTO_COL[(no*7)%MOTO_COL.length],in:jam(sh.masuk,i),outAt:jam(sh.pulang,i)});
+      SHIFT_BIKES.push({shift:si+1,x:x,y:y,sx:x,sy:y,h:-Math.PI/2,rt:rt,s:0,st:'out',wait:0,c:MOTO_COL[(no*7)%MOTO_COL.length],in:jam(sh.masuk,i),outAt:jam(sh.pulang,i),lembur:i>=sh.n-(sh.lembur||0)});
     }
   });
 })();
 function secWIB(){ return (nowMs()/1000+7*3600)%86400; }
 function hadir(b,t){ return (t>=b.in&&t<b.outAt)||(t+86400>=b.in&&t+86400<b.outAt); }
+function masihAktif(){ return F.tickets.some(function(k){ return k.status===ST.WAIT||k.status===ST.LOADING||k.status===ST.DONE; }); }
+function lembur(b,t){ return b.lembur&&t<LEMBUR_SAMPAI&&t+86400>=b.outAt&&masihAktif(); }
 function motoYield(x,y){
   return F.trucks.some(function(t){
     var c=Math.cos(t.h), n=Math.sin(t.h);
@@ -1595,10 +1599,11 @@ function motoYield(x,y){
   });
 }
 function updMoto(dt){
-  var t=secWIB(), due=SHIFT_BIKES.filter(function(b){ var h=hadir(b,t); return (h&&b.st==='out')||(!h&&b.st==='parked'); });
+  if(!F.ready) return;   // tunggu data truk, supaya motor lembur ikut terbaca
+  var t=secWIB(), due=SHIFT_BIKES.filter(function(b){ var h=hadir(b,t); return (h&&b.st==='out')||(!h&&b.st==='parked'&&!lembur(b,t)); });
   motoGap-=dt;
   // saat halaman dibuka (atau tab lama tidak aktif) langsung tampilkan kondisi jam sekarang
-  if(!motoInit||due.length>4){ due.forEach(function(b){ b.st=hadir(b,t)?'parked':'out'; b.x=b.sx; b.y=b.sy; b.h=-Math.PI/2; }); motoInit=true; }
+  if(!motoInit||due.length>4){ (motoInit?due:SHIFT_BIKES).forEach(function(b){ b.st=hadir(b,t)||lembur(b,t)?'parked':'out'; b.x=b.sx; b.y=b.sy; b.h=-Math.PI/2; }); motoInit=true; }
   else if(due.length&&motoGap<=0){ var d=due[0]; motoGap=3; d.wait=0; if(d.st==='out'){ d.st='in'; d.s=0; } else { d.st='leave'; d.s=d.rt.len; } }
   SHIFT_BIKES.forEach(function(b){
     if(b.st!=='in'&&b.st!=='leave') return;
