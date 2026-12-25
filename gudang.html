@@ -1066,7 +1066,7 @@ function drawPerson(o){
 function ftextAt(p,txt,size){ ctx.font='800 '+size+'px "Barlow",system-ui,sans-serif'; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.fillText(txt,p[0],p[1]); }
 function drawWk(w){
   var dx=w.p[1][0]-w.p[0][0], dy=w.p[1][1]-w.p[0][1], l=Math.hypot(dx,dy)||1;
-  drawPerson({x:w.x,y:w.y,dx:dx/l*w.dir,dy:dy/l*w.dir,mv:w.mv,ph:w.ph,top:col(KAOS,1),pants:'rgb(36,44,58)'});
+  drawPerson({x:w.x,y:w.y,dx:dx/l*w.dir,dy:dy/l*w.dir,mv:w.mv,ph:w.ph,top:col(KAOS,1),pants:'rgb(36,44,58)',vest:w.vest});
 }
 /* satu security patroli keliling di dalam pagar: di luar gedung, parkir, dan jalur sejajar truk.
    Berhenti sebentar di tiap sudut dan di gerbang, dan menunggu bila ada truk di dekatnya. */
