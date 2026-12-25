@@ -530,8 +530,8 @@ var FS=[F];
    Kiri  (x besar, 'Depan')  : truk selesai bongkar, menunggu Truck Out
    Kanan (x kecil, 'Depan')  : truk waiting bongkar, menunggu dock
    Luar  (pinggir jalan)     : truk yang sudah punya plan tetapi belum dapat ticket */
-var LOT_Y={wait:40,done:36}, LOT_STEP={wait:1.85,done:2.2},   // wait dirapatkan: area tidak melewati baris motor
-    LOT_N={wait:16,done:7}, LOT_OFF={wait:6.5,done:5};
+var LOT_Y={wait:40,done:34.5}, LOT_STEP={wait:1.85,done:2.2},   // wait dirapatkan: area tidak melewati baris motor
+    LOT_N={wait:16,done:7}, LOT_OFF={wait:6.5,done:3.6};
 /* Parkir selesai dimajukan ke arah gedung; bekas areanya jadi parkir motor dua baris.
    Dua kotak paling depan jalur hijau pejalan kaki jadi parkir mobil pribadi. */
 var MOTO_ROW=[41.5,43.3], CARP=[[16,22],[22,27]];
@@ -541,7 +541,7 @@ function lotX(kind,i){ return kind==='done'?52.6+LOT_STEP.done*i:22-LOT_STEP.wai
 function freeStall(kind){ var a=F.lot[kind]; for(var i=0;i<LOT_N[kind];i++){ if(!a[i]) return i; } return -1; }
 function lotFree(t){ if(t.pk){ if(F.lot[t.pk.kind][t.pk.i]===t) F.lot[t.pk.kind][t.pk.i]=null; t.pk=null; } }
 function lotTake(t,kind,i,sg){ t.pk={kind:kind,i:i,sg:sg}; F.lot[kind][i]=t; }
-function lotLane(kind){ return kind==='done'?27:LANE_IN; }
+function lotLane(kind){ return kind==='done'?28:LANE_IN; }
 function lotP0(pk){ return [lotX(pk.kind,pk.i)+pk.sg*LOT_OFF[pk.kind],lotLane(pk.kind)]; }
 function placeParked(t,kind,i){
   lotTake(t,kind,i,kind==='done'?1:-1);
@@ -1070,7 +1070,7 @@ function drawWk(w){
 }
 /* satu security patroli keliling di dalam pagar: di luar gedung, parkir, dan jalur sejajar truk.
    Berhenti sebentar di tiap sudut dan di gerbang, dan menunggu bila ada truk di dekatnya. */
-var PT={p:[[38,35.2],[-7.3,35.2],[-7.3,-30.5],[68.9,-30.5],[68.9,31.6],[49.5,31.6],[49.5,35.2]], i:0, x:38, y:35.2, dx:-1, dy:0, wait:2, mv:false, v:2};
+var PT={p:[[38,35.2],[-7.3,35.2],[-7.3,-30.5],[68.9,-30.5],[68.9,30.9],[49.5,30.9],[49.5,35.2]], i:0, x:38, y:35.2, dx:-1, dy:0, wait:2, mv:false, v:2};
 function patrolBlocked(x,y){
   return F.trucks.some(function(t){
     var c=Math.cos(t.h), n=Math.sin(t.h);
@@ -1584,7 +1584,7 @@ var LEMBUR_SAMPAI=8*3600;
 var MOTO_COL=[[38,42,50],[38,42,50],[176,52,44],[44,88,160],[150,158,170]];
 var KAOS=[36,99,214];          // kaos biru semua karyawan
 var PINTU=[50.9,16.4];   // pintu kantor berkanopi biru
-var MOTO_AISLE=40.25, MOTO_SPD=6.5, JALAN_SPD=2.6, SHIFT_BIKES=[], motoGap=0, motoInit=false;
+var MOTO_AISLE=39.7, MOTO_SPD=6.5, JALAN_SPD=2.6, SHIFT_BIKES=[], motoGap=0, motoInit=false;
 (function(){
   var no=0;
   SHIFTS.forEach(function(sh,si){
@@ -1592,7 +1592,7 @@ var MOTO_AISLE=40.25, MOTO_SPD=6.5, JALAN_SPD=2.6, SHIFT_BIKES=[], motoGap=0, mo
     for(var i=0;i<sh.n;i++,no++){
       var slot=(no*17+5)%46, x=52.1+(slot%23)*.65, y=MOTO_ROW[slot<23?0:1];
       // jalan raya -> gerbang -> lorong di antara truk dan baris motor -> petak
-      var rt=mkRoute(sampleRoute([[SPAWN_X,ROAD_Y],[GATE_IN,ROAD_Y],[GATE_IN,38.4],[50.2,38.4],[51.6,MOTO_AISLE],[x,MOTO_AISLE],[x,y]],1.2));
+      var rt=mkRoute(sampleRoute([[SPAWN_X,ROAD_Y],[GATE_IN,ROAD_Y],[GATE_IN,39],[50.2,39],[51.6,MOTO_AISLE],[x,MOTO_AISLE],[x,y]],1.2));
       // jalan kaki: petak motor -> lorong -> lurus ke pintu kantor
       var kaki=mkRoute(cleanPts([[x,y],[x,MOTO_AISLE],[PINTU[0],MOTO_AISLE],PINTU]));
       SHIFT_BIKES.push({kaki:kaki,u:0,walk:null,shift:si+1,x:x,y:y,sx:x,sy:y,h:-Math.PI/2,rt:rt,s:0,st:'out',wait:0,c:MOTO_COL[(no*7)%MOTO_COL.length],in:jam(sh.masuk,i),outAt:jam(sh.pulang,i),lembur:i>=sh.n-(sh.lembur||0)});
