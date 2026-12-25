@@ -183,6 +183,8 @@ canvas:active{cursor:grabbing}
 .legend{position:absolute;left:10px;bottom:10px;display:flex;gap:10px;align-items:center;padding:6px 10px;border:1px solid var(--line);border-radius:10px;background:var(--panel);box-shadow:var(--shadow);font-size:12px;color:var(--muted);pointer-events:none}
 .legend span{display:inline-flex;align-items:center;gap:5px}
 .legend i{width:9px;height:9px;border-radius:50%;background:var(--c)}
+.legend span[hidden]{display:none}
+.legend{flex-wrap:wrap;max-width:calc(100% - 20px)}
 .grab{display:none}
 /* HP tegak: peta penuh layar, panel jadi lembar geser dari bawah */
 @media (max-width:859px) and (min-height:501px),(max-width:599px){
@@ -234,7 +236,7 @@ body.full .panel .ship{display:block;max-height:none;border:0}
 <main class="stage" id="stage">
   <div class="view" id="view">
     <canvas id="scene" role="img" aria-label="Peta isometrik gudang TRCM: dock, truk, dan forklift sesuai status ticket"></canvas>
-    <div class="legend" id="legend" title="Batas: antre 30/60 mnt, bongkar 45/60 mnt, selesai belum keluar 10/20 mnt"><span><i style="--c:var(--green)"></i>Normal</span><span><i style="--c:#e9b020"></i>Perhatian</span><span><i style="--c:#d8432f"></i>Terlambat</span></div>
+    <div class="legend" id="legend" title="Batas: antre 30/60 mnt, bongkar 45/60 mnt, selesai belum keluar 10/20 mnt"><span><i style="--c:var(--green)"></i>Normal</span><span><i style="--c:#e9b020"></i>Perhatian</span><span><i style="--c:#d8432f"></i>Terlambat</span><span id="cuaca" hidden></span></div>
     <div class="ctrl left">
       <button id="rot" class="txt" type="button" aria-pressed="false" title="Ganti sisi tampak gudang">Depan</button>
       <button id="tod" class="txt" type="button" title="Waktu: Auto (ikut jam WIB) / Siang / Sore / Malam">Auto</button>
@@ -1090,7 +1092,7 @@ function jalanPatroli(PT,dt){
   PT.x+=PT.dx*step; PT.y+=PT.dy*step; PT.mv=true;
 }
 function drawPatrol(PT){
-  drawPerson({x:PT.x,y:PT.y,dx:PT.dx,dy:PT.dy,mv:PT.mv,ph:0,top:'rgb(30,46,92)',pants:'rgb(22,28,46)',cap:'rgb(16,20,34)',guard:true});
+  drawPerson({x:PT.x,y:PT.y,dx:PT.dx,dy:PT.dy,mv:PT.mv,ph:0,top:HUJAN.lv?'rgb(236,188,36)':'rgb(30,46,92)',pants:'rgb(22,28,46)',cap:HUJAN.lv?'rgb(236,188,36)':'rgb(16,20,34)',guard:true});
 }
 
 /* lalu lintas hiasan: satu lajur, satu arah, warna dan jarak acak. Sengaja jarang (maks 4)
@@ -1772,7 +1774,7 @@ function ruteSupir(k){ var a=posKursi(k); return mkRoute(cleanPts([a,[a[0],42.9]
 function updSupir(dt){
   supirT-=dt;
   var sibuk=SUPIR.some(function(d){return d.st==='pergi'||d.st==='balik'});
-  if(supirT<=0&&!sibuk){       // satu bangun, supir yang di luar mengambil kursinya
+  if(supirT<=0&&!sibuk&&!HUJAN.lv){       // satu bangun, supir yang di luar mengambil kursinya
     var duduk=SUPIR.filter(function(d){return d.st==='duduk'}), luar=SUPIR.filter(function(d){return d.st==='luar'})[0];
     if(duduk.length&&luar){
       var a=duduk[Math.floor(rnd(0,duduk.length))], k=a.kursi;
@@ -1782,6 +1784,13 @@ function updSupir(dt){
     supirT=rnd(16,32);
   }
   SUPIR.forEach(function(d){
+    if(d.st==='luar'||d.st==='teduh'){       // hujan: pindah ke bawah atap; reda: kembali ke tempatnya
+      var tx=HUJAN.lv?-11.3:-8.1, ty=HUJAN.lv?41.5:40.2, ex=tx-d.x, ey=ty-d.y, j=Math.hypot(ex,ey);
+      d.gerak=j>.05;
+      if(d.gerak){ var l=Math.min(j,1.8*dt); d.dx=ex/j; d.dy=ey/j; d.x+=d.dx*l; d.y+=d.dy*l; d.st='teduh'; }
+      else if(!HUJAN.lv){ d.st='luar'; d.dx=1; d.dy=0; }
+      return;
+    }
     if(d.st!=='pergi'&&d.st!=='balik') return;
     if(d.tunda>0){ d.tunda-=dt; return; }
     var dir=d.st==='pergi'?1:-1; d.u=clamp(d.u+dir*1.5*dt,0,d.rt.len);
@@ -1792,7 +1801,7 @@ function updSupir(dt){
 }
 function diGazebo(d,g){ return Math.abs(d.x-g[0])<1.75&&Math.abs(d.y-g[1])<1.75; }
 function drawSupirJalan(d){
-  var jalan=(d.st==='pergi'||d.st==='balik')&&!(d.tunda>0);
+  var jalan=d.st==='teduh'?d.gerak:(d.st==='pergi'||d.st==='balik')&&!(d.tunda>0);
   drawPerson({x:d.x,y:d.y,dx:d.dx,dy:d.dy,mv:jalan,ph:d.ph,top:col(d.baju,1),pants:d.celana,cap:col(d.topi||[46,34,30],1)});
 }
 function drawSupirDuduk(d){
@@ -1873,6 +1882,7 @@ function drawDynamic(near){
   WK.forEach(function(w){items.push({k:w.x+w.y+.3,y:w.y,x:w.x,f:function(){drawWk(w)}})});
   PTS.forEach(function(p){items.push({k:p.x+p.y+.3,y:p.y,x:p.x,f:function(){drawPatrol(p)}})});
   SC.forEach(function(m){items.push({k:m.x+m.y,y:m.y,x:m.x,f:function(){drawSc(m)}})});
+  ASAP.forEach(function(q){items.push({k:q.x+q.y+2,y:q.y,x:q.x,f:function(){drawAsap(q)}})});
   items.push({k:1e3*sg,y:0,n:1,f:drawNearFence});
   F.fk.forEach(function(k){items.push({k:k.x+k.y+.5,y:k.y,f:function(){drawFork(k)}})});
   F.trucks.forEach(function(t){
@@ -2012,8 +2022,8 @@ function drawDockMarks(){
 function render(){
   if(!T)readTheme();
   ctx.setTransform(dpr,0,0,dpr,0,0); ctx.clearRect(0,0,W,H);
-  fit(); drawGround(); var inf=sunInfo(); drawSun(inf); drawClouds(inf); drawBays(); drawLots(); drawTaman(); drawFarFence(); hits=[];
-  drawDynamic(false); drawBuilding(); drawDynamic(true); drawLight(inf); drawDockMarks(); drawLabels(); drawZoneLabels();
+  fit(); drawGround(); var inf=sunInfo(); drawSun(inf); drawClouds(inf); drawBays(); drawLots(); drawTaman(); drawBasah(); drawFarFence(); hits=[];
+  drawDynamic(false); drawBuilding(); drawDynamic(true); drawLight(inf); drawHujan(); drawDockMarks(); drawLabels(); drawZoneLabels();
 }
 function resize(){
   var r=view.getBoundingClientRect(); W=Math.max(10,r.width); H=Math.max(10,r.height);
@@ -2297,11 +2307,90 @@ setInterval(function(){ if(F.ready) reconcile(F.tickets); },4000);
 if(window.parent!==window){ window.parent.postMessage({type:'trcm:ready'},'*'); }
 else{ setTimeout(function(){ if(!gotData){ F.plans={}; demoPlans().forEach(function(p){F.plans[p.no]=p}); reconcile(demoTickets(),null); setSync('Data contoh'); ui(true); } },400); }
 
+/* ---------- Hujan mengikuti prakiraan BMKG (Telajung, Cikarang Barat) dan asap knalpot ----------
+   Ini prakiraan per jam/3 jam, bukan sensor di lokasi. Uji tampilan: buka gudang.html?hujan=1|2|3|petir */
+var BMKG_URL='https://api.bmkg.go.id/publik/prakiraan-cuaca?adm4=32.16.08.2010';
+var HUJAN={lv:0, cur:0, petir:false, kilat:0, jeda:6};
+var TENANG=window.matchMedia('(prefers-reduced-motion:reduce)').matches;
+function setCuaca(kode,teks,sumber){
+  HUJAN.lv=({60:1,61:1,63:2,65:3,95:2,96:3,99:3})[kode]||0;
+  HUJAN.petir=kode===17||kode>=95;
+  var el=$('#cuaca'); el.hidden=!teks; el.textContent=teks?teks+' · '+sumber:'';
+}
+function ambilCuaca(){
+  fetch(BMKG_URL).then(function(r){ if(!r.ok) throw 0; return r.json(); }).then(function(j){
+    var kini=Date.now(), pilih=null, jarak=3*3600e3;          // abaikan prakiraan yang selisihnya lebih dari 3 jam
+    [].concat.apply([],j.data[0].cuaca).forEach(function(c){
+      var d=Math.abs(Date.parse(c.utc_datetime.replace(' ','T')+'Z')-kini); if(d<=jarak){ jarak=d; pilih=c; }
+    });
+    if(pilih) setCuaca(+pilih.weather,pilih.weather_desc,'Prakiraan BMKG'); else setCuaca(0,'','');
+  }).catch(function(){ setCuaca(0,'',''); });                 // gagal ambil data: tidak menebak cuaca
+}
+(function(){
+  var uji=/[?&]hujan=(1|2|3|petir)\b/.exec(location.search);
+  if(uji){ setCuaca({1:61,2:63,3:65,petir:95}[uji[1]],'Uji hujan','bukan data asli'); HUJAN.cur=1; return; }
+  ambilCuaca(); setInterval(ambilCuaca,15*60e3);
+})();
+function acak(i){ var v=Math.sin(i*91.7+13.3)*43758.5453; return v-Math.floor(v); }
+function updCuaca(dt){
+  HUJAN.cur+=((HUJAN.lv?1:0)-HUJAN.cur)*Math.min(1,dt*.6);
+  if(HUJAN.kilat>0) HUJAN.kilat-=dt;
+  if(HUJAN.petir&&!TENANG){ HUJAN.jeda-=dt; if(HUJAN.jeda<=0){ HUJAN.kilat=.22; HUJAN.jeda=rnd(7,16); } }
+}
+/* genangan dan riak di tanah, digambar sebelum benda supaya tertutup gedung dan truk */
+function drawBasah(){
+  var a=HUJAN.cur; if(a<.03) return;
+  for(var g=0;g<14;g++) flat(-14+acak(g)*98,-27+acak(g+40)*76,2+acak(g+80)*3,.9+acak(g+120)*1.2,0,0,'rgba(120,150,190,'+(.22*a)+')');
+  var n=30+HUJAN.lv*40;
+  for(var i=0;i<n;i++){
+    var u=(TENANG?.5:CLK*1.6+acak(i+7))%1, p=P(-18+acak(i)*106,-31+acak(i+300)*84,0);
+    ctx.strokeStyle='rgba(235,244,255,'+(.5*(1-u)*a)+')'; ctx.lineWidth=1;
+    ctx.beginPath(); ctx.ellipse(p[0],p[1],Math.max(1,S*.5*u),Math.max(.5,S*.25*u),0,0,7); ctx.stroke();
+  }
+}
+function drawHujan(){
+  var a=HUJAN.cur, lv=HUJAN.lv||1; if(a<.03) return;
+  ctx.save();
+  ctx.globalCompositeOperation='multiply'; ctx.fillStyle='rgba(120,138,165,'+((.18+.08*lv)*a)+')'; ctx.fillRect(0,0,W,H);
+  ctx.globalCompositeOperation='source-over';
+  var n=Math.round(W*H/4200*(.5+.4*lv)), len=9+lv*4, t=TENANG?0:CLK;
+  ctx.strokeStyle='rgba(232,242,255,'+(.62*a)+')'; ctx.lineWidth=1.2; ctx.beginPath();
+  for(var i=0;i<n;i++){
+    var y=((acak(i)*(H+40)+t*(520+acak(i+9)*260))%(H+40))-20, x=((acak(i+500)*(W+80)-y*.22)%(W+80)+W+80)%(W+80)-40;
+    ctx.moveTo(x,y); ctx.lineTo(x-len*.22,y+len);
+  }
+  ctx.stroke();
+  if(HUJAN.kilat>0){ ctx.fillStyle='rgba(235,242,255,'+(HUJAN.kilat*1.6)+')'; ctx.fillRect(0,0,W,H); }
+  ctx.restore();
+}
+/* asap tipis dari knalpot di belakang kabin, hanya beberapa detik saat truk mulai jalan */
+var ASAP=[];
+function updAsap(dt){
+  if(dt<=0) return;
+  F.trucks.forEach(function(t){
+    var jarak=t.asx==null?0:Math.hypot(t.x-t.asx,t.y-t.asy), jalan=jarak<3&&jarak/dt>.15;   // lompatan posisi diabaikan
+    t.asx=t.x; t.asy=t.y;
+    if(jalan){ if(t.diam>1){ t.ngebul=2.8; t.puf=0; } t.diam=0; } else t.diam=(t.diam||0)+dt;
+    if(!(t.ngebul>0)) return;
+    t.ngebul-=dt; t.puf-=dt;
+    if(t.puf>0) return;
+    t.puf=.14;
+    var c=Math.cos(t.h), n=Math.sin(t.h);
+    ASAP.push({x:t.x+c*1.5-n*.8+rnd(-.1,.1), y:t.y+n*1.5+c*.8+rnd(-.1,.1), z:2.2, u:0});
+  });
+  ASAP.forEach(function(q){ q.u+=dt/1.8; q.z+=dt*1.1; q.x-=dt*.35; });
+  ASAP=ASAP.filter(function(q){ return q.u<1; });
+}
+function drawAsap(q){
+  var p=P(q.x,q.y,q.z);
+  ctx.fillStyle='rgba(92,98,110,'+(.45*(1-q.u))+')'; ctx.beginPath(); ctx.arc(p[0],p[1],Math.max(1.8,S*(.28+.75*q.u)),0,7); ctx.fill();
+}
+
 /* ---------- Loop ---------- */
 var last=performance.now(), clockT=0;
 function frame(now){
   var dt=Math.min(.1,(now-last)/1000); last=now;
-  if(!paused){ updFac(F,dt); updWk(dt); updSc(dt); updPatrol(dt); updMoto(dt); updSupir(dt); CLK+=dt; }
+  if(!paused){ updFac(F,dt); updWk(dt); updSc(dt); updPatrol(dt); updMoto(dt); updSupir(dt); updAsap(dt); updCuaca(dt); CLK+=dt; }
   tod.t=tod.mode==='auto'?wibT():TODT[tod.mode];
   render(); ui(false);
   clockT-=dt; if(clockT<=0){clockT=.5;$('#clock').textContent=tfs.format(new Date());}
