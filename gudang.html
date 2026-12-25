@@ -530,9 +530,10 @@ var FS=[F];
    Kiri  (x besar, 'Depan')  : truk selesai bongkar, menunggu Truck Out
    Kanan (x kecil, 'Depan')  : truk waiting bongkar, menunggu dock
    Luar  (pinggir jalan)     : truk yang sudah punya plan tetapi belum dapat ticket */
-var LOT_Y=40, LOT_STEP=2.2, LOT_N={wait:16,done:7}, LOT_OFF={wait:6.5,done:5};
+var LOT_Y=40, LOT_STEP={wait:1.85,done:2.2},   // wait dirapatkan: area tidak melewati baris motor
+    LOT_N={wait:16,done:7}, LOT_OFF={wait:6.5,done:5};
 var NOTK_Y=48.4, NOTK_X=[72,65,58,51,44,18,11,4,-3,-10];
-function lotX(kind,i){ return kind==='done'?52.6+LOT_STEP*i:22-LOT_STEP*i; }
+function lotX(kind,i){ return kind==='done'?52.6+LOT_STEP.done*i:22-LOT_STEP.wait*i; }
 function freeStall(kind){ var a=F.lot[kind]; for(var i=0;i<LOT_N[kind];i++){ if(!a[i]) return i; } return -1; }
 function lotFree(t){ if(t.pk){ if(F.lot[t.pk.kind][t.pk.i]===t) F.lot[t.pk.kind][t.pk.i]=null; t.pk=null; } }
 function lotTake(t,kind,i,sg){ t.pk={kind:kind,i:i,sg:sg}; F.lot[kind][i]=t; }
@@ -1644,12 +1645,12 @@ function chip(x,y,id,status,color,sel,extra){
 }
 function drawLots(){
   function pad(kind,c){
-    var n=LOT_N[kind], xa=lotX(kind,0), xb=lotX(kind,n-1), x0=Math.min(xa,xb)-LOT_STEP/2, x1=Math.max(xa,xb)+LOT_STEP/2, y0=LOT_Y-3.7, y1=LOT_Y+3.7;
+    var n=LOT_N[kind], xa=lotX(kind,0), xb=lotX(kind,n-1), st=LOT_STEP[kind], x0=Math.min(xa,xb)-st/2, x1=Math.max(xa,xb)+st/2, y0=LOT_Y-3.7, y1=LOT_Y+3.7;
     poly(rect3(x0,y0,x1,y1,0),rgba(c,.17),null);
     ctx.setLineDash([]); ctx.strokeStyle=rgba(c,.8); ctx.lineWidth=Math.max(1,S*.1);
     seg(x0,y0,x1,y0); seg(x0,y1,x1,y1);
     ctx.strokeStyle=rgba(T.mark,.8); ctx.lineWidth=Math.max(1,S*.08);
-    for(var i=0;i<=n;i++){ var x=x0+i*LOT_STEP; seg(x,y0,x,y0+2.4); }
+    for(var i=0;i<=n;i++){ var x=x0+i*st; seg(x,y0,x,y0+2.4); }
   }
   pad('done',T.teal); pad('wait',T.green);
 }
