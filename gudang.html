@@ -1315,7 +1315,7 @@ function drawFace(side){
     poly([P(bx-1.5,yw,0),P(bx+1.5,yw,0),P(bx+1.5,yw,3.7),P(bx-1.5,yw,3.7)],'rgba(20,26,32,.38)');
     if(c){ poly(q,col(T.door,.55),rgba(c,1),Math.max(1.5,S*.16)); }
     else{
-      poly(q,lt(T.door,2.1),col(T.door,.8),1);
+      poly(q,col(lt(T.door,2.1),1),col(T.door,.8),1);
       ctx.strokeStyle='rgba(20,26,32,.4)'; ctx.lineWidth=1;
       for(var z=.5;z<3.4;z+=.45) seg(bx-1.3,yw,bx+1.3,yw,z);
     }
