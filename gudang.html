@@ -2296,6 +2296,7 @@ window.addEventListener('message',function(e){
   var d=e.data; if(!d)return;
   if(window.parent!==window&&e.source!==window.parent)return;
   if(d.type==='trcm:full'){ setFull(!!d.on); return; }
+  if(d.type==='trcm:cuaca'){ terimaCuaca(d.data,d.error); return; }
   if(d.type!=='trcm:data')return;
   if(d.theme) document.documentElement.setAttribute('data-theme',d.theme);
   F.plans={}; (d.plans||[]).forEach(function(p){F.plans[p.no]=p});
@@ -2317,21 +2318,28 @@ function setCuaca(kode,teks,sumber){
   HUJAN.petir=kode===17||kode>=95;
   var el=$('#cuaca'); el.hidden=!teks; el.textContent=teks?teks+' · '+sumber:'';
 }
-function ambilCuaca(){
-  if($('#cuaca').hidden) setCuaca(0,'Mengambil cuaca','BMKG');
-  fetch(BMKG_URL).then(function(r){ if(!r.ok) throw new Error('HTTP '+r.status); return r.json(); }).then(function(j){
-    var kini=Date.now(), pilih=null, jarak=3*3600e3;          // abaikan prakiraan yang selisihnya lebih dari 3 jam
-    [].concat.apply([],j.data[0].cuaca).forEach(function(c){
-      var d=Math.abs(Date.parse(c.utc_datetime.replace(' ','T')+'Z')-kini); if(d<=jarak){ jarak=d; pilih=c; }
-    });
-    if(pilih) setCuaca(+pilih.weather,pilih.weather_desc,'Prakiraan BMKG'); else setCuaca(0,'Cuaca tidak tersedia','prakiraan BMKG kedaluwarsa');
-  }).catch(function(e){                                       // gagal ambil data: tidak menebak cuaca, tapi sebutkan sebabnya
-    setCuaca(0,'Cuaca tidak tersedia',/^HTTP/.test(e.message)?'BMKG '+e.message:(e.name==='TypeError'&&/fetch|network|load/i.test(e.message)?'BMKG tidak bisa dihubungi':'format data BMKG tidak cocok'));
+function pakaiPrakiraan(list){
+  var kini=Date.now(), pilih=null, jarak=3*3600e3;            // abaikan prakiraan yang selisihnya lebih dari 3 jam
+  list.forEach(function(c){
+    var d=Math.abs(Date.parse(c.utc_datetime.replace(' ','T')+'Z')-kini); if(d<=jarak){ jarak=d; pilih=c; }
   });
+  if(pilih) setCuaca(+pilih.weather,pilih.weather_desc,'Prakiraan BMKG'); else setCuaca(0,'Cuaca tidak tersedia','prakiraan BMKG kedaluwarsa');
+}
+function cuacaGagal(sebab){ setCuaca(0,'Cuaca tidak tersedia',sebab); }   // tidak menebak cuaca, tapi sebutkan sebabnya
+var UJI_HUJAN=false, CUACA=null;
+function terimaCuaca(data,error){          // dikirim aplikasi utama (diambil lewat Apps Script)
+  if(UJI_HUJAN) return;
+  if(data){ CUACA=data; pakaiPrakiraan(data); } else cuacaGagal(error||'gagal diambil');
+}
+function ambilCuaca(){                     // hanya saat gudang.html dibuka langsung, tanpa aplikasi utama
+  fetch(BMKG_URL).then(function(r){ if(!r.ok) throw new Error('HTTP '+r.status); return r.json(); })
+    .then(function(j){ pakaiPrakiraan([].concat.apply([],j.data[0].cuaca)); })
+    .catch(function(){ cuacaGagal('buka lewat aplikasi utama'); });
 }
 (function(){
   var uji=/[?&]hujan=(1|2|3|petir)\b/.exec(location.search);
-  if(uji){ setCuaca({1:61,2:63,3:65,petir:95}[uji[1]],'Uji hujan','bukan data asli'); HUJAN.cur=1; return; }
+  if(uji){ UJI_HUJAN=true; setCuaca({1:61,2:63,3:65,petir:95}[uji[1]],'Uji hujan','bukan data asli'); HUJAN.cur=1; return; }
+  if(window.parent!==window){ setCuaca(0,'Mengambil cuaca','BMKG'); setInterval(function(){ if(CUACA) pakaiPrakiraan(CUACA); },60e3); return; }
   ambilCuaca(); setInterval(ambilCuaca,15*60e3);
 })();
 function acak(i){ var v=Math.sin(i*91.7+13.3)*43758.5453; return v-Math.floor(v); }

@@ -99,6 +99,24 @@ function jsonOut_(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
 }
 
+// Prakiraan BMKG untuk Telajung, Cikarang Barat. Diambil lewat server karena browser tidak bisa mengambilnya langsung.
+function getCuaca_() {
+  const cache = CacheService.getScriptCache();
+  const simpan = cache.get('cuaca');
+  if (simpan) return JSON.parse(simpan);
+  const res = UrlFetchApp.fetch('https://api.bmkg.go.id/publik/prakiraan-cuaca?adm4=32.16.08.2010', { muteHttpExceptions: true });
+  if (res.getResponseCode() !== 200) throw new UserError('BMKG HTTP ' + res.getResponseCode());
+  const list = [].concat.apply([], JSON.parse(res.getContentText()).data[0].cuaca)
+    .map(c => ({ utc_datetime: c.utc_datetime, weather: c.weather, weather_desc: c.weather_desc }));
+  cache.put('cuaca', JSON.stringify(list), 900);   // 15 menit
+  return list;
+}
+
+// Jalankan sekali dari editor Apps Script untuk memberi izin akses internet, lalu cek lognya.
+function tesCuaca() {
+  Logger.log(getCuaca_().slice(0, 3));
+}
+
 function onOpen() {
   try {
     SpreadsheetApp.getUi()
@@ -126,6 +144,9 @@ function apiCall(req) {
 
     // Halaman Gudang Live (file HTML 'gudang'); tanpa data sensitif, data dikirim dari aplikasi utama
     if (action === 'gudangHtml') return { ok: true, data: HtmlService.createHtmlOutputFromFile('gudang').getContent() };
+
+    // Prakiraan cuaca untuk Gudang Live (data publik BMKG, tanpa login)
+    if (action === 'cuaca') return { ok: true, data: getCuaca_() };
 
     if (action === 'login') {
       auth_(req);

@@ -1665,11 +1665,20 @@ function liveClose() {                             // keluar dari layar penuh, d
 window.addEventListener('message', e => {
   const f = Live.frame, d = e.data;
   if (!f || !d || e.source !== f.contentWindow) return;
-  if (d.type === 'trcm:ready') { Live.ready = true; const m = $('.lv-msg'); if (m) m.remove(); livePost(); }
+  if (d.type === 'trcm:ready') { Live.ready = true; const m = $('.lv-msg'); if (m) m.remove(); livePost(); liveCuaca(); }
   else if (d.type === 'trcm:full') liveFull(!!d.on);
   else if (d.type === 'trcm:open') { const t = S.data.tickets.find(x => x.ticketId === d.id); if (t) { liveClose(); openTicket(t); } }
 });
 addEventListener('keydown', e => { if (e.key === 'Escape' && document.documentElement.classList.contains('live-full')) liveClose(); });
+// Cuaca diambil lewat Apps Script lalu diteruskan ke Gudang Live, diulang tiap 15 menit
+async function liveCuaca() {
+  const f = Live.frame; if (!Live.ready || !f || !f.isConnected) return;
+  let msg;
+  try { msg = { type: 'trcm:cuaca', data: await api('cuaca') }; }
+  catch (e) { msg = { type: 'trcm:cuaca', error: /tidak dikenal/i.test(e.message) ? 'Code.gs perlu diperbarui' : e.message }; }
+  if (f.contentWindow) f.contentWindow.postMessage(msg, '*');
+}
+setInterval(liveCuaca, 15 * 60e3);
 VIEWS.live = {
   html: () => '<div class="livewrap"><div class="lv-msg">Memuat gudang…</div><iframe id="liveFrame" title="Gudang Live: peta isometrik gudang TRCM" loading="eager" allow="fullscreen" allowfullscreen></iframe></div>',
   async mount() {
