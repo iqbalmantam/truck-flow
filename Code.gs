@@ -104,12 +104,24 @@ function getCuaca_() {
   const cache = CacheService.getScriptCache();
   const simpan = cache.get('cuaca');
   if (simpan) return JSON.parse(simpan);
-  const res = UrlFetchApp.fetch('https://api.bmkg.go.id/publik/prakiraan-cuaca?adm4=32.16.08.2010', { muteHttpExceptions: true });
-  if (res.getResponseCode() !== 200) throw new UserError('BMKG HTTP ' + res.getResponseCode());
-  const list = [].concat.apply([], JSON.parse(res.getContentText()).data[0].cuaca)
-    .map(c => ({ utc_datetime: c.utc_datetime, weather: c.weather, weather_desc: c.weather_desc }));
-  cache.put('cuaca', JSON.stringify(list), 900);   // 15 menit
-  return list;
+  const props = PropertiesService.getScriptProperties();
+  const lama = props.getProperty('cuaca');                    // data terakhir yang berhasil diambil
+  let sebab = cache.get('cuacaGagal');                        // baru saja gagal: jangan langsung minta lagi
+  if (!sebab) {
+    const res = UrlFetchApp.fetch('https://api.bmkg.go.id/publik/prakiraan-cuaca?adm4=32.16.08.2010', { muteHttpExceptions: true });
+    if (res.getResponseCode() === 200) {
+      const list = [].concat.apply([], JSON.parse(res.getContentText()).data[0].cuaca)
+        .map(c => ({ utc_datetime: c.utc_datetime, weather: c.weather, weather_desc: c.weather_desc }));
+      const teks = JSON.stringify(list);
+      cache.put('cuaca', teks, 3600);                         // 1 jam
+      props.setProperty('cuaca', teks);
+      return list;
+    }
+    sebab = 'BMKG HTTP ' + res.getResponseCode();             // 429 = terlalu banyak permintaan
+    cache.put('cuacaGagal', sebab, 600);                      // coba lagi setelah 10 menit
+  }
+  if (lama) return JSON.parse(lama);                          // prakiraan mencakup beberapa hari, masih bisa dipakai
+  throw new UserError(sebab);
 }
 
 // Jalankan sekali dari editor Apps Script untuk memberi izin akses internet, lalu cek lognya.
