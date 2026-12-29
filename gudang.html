@@ -1247,9 +1247,9 @@ function drawLight(inf){
       var a=t.a!=null?clamp(t.a,0,1):1; if(a<.3)return; if(rearSide(t)!==rot)return;
       var hv=[Math.cos(t.h),Math.sin(t.h)], pv=[-hv[1],hv[0]];
       var th=t.th==null?t.h:t.th, tv=[Math.cos(th),Math.sin(th)];
-      var tl=P(t.x+hv[0]*1.45-tv[0]*4.4,t.y+hv[1]*1.45-tv[1]*4.4,.8); glowDot(tl[0],tl[1],S*1.5,'255,60,48',.65*inf.n);
+      var kc=jenisKecil(t), tl=kc?P(t.x-hv[0]*(kc==='motor'?.6:1.65),t.y-hv[1]*(kc==='motor'?.6:1.65),.75):P(t.x+hv[0]*1.45-tv[0]*4.4,t.y+hv[1]*1.45-tv[1]*4.4,.8); glowDot(tl[0],tl[1],S*1.5,'255,60,48',.65*inf.n);
       if((t.v||0)>.5){
-        var f0=[t.x+hv[0]*3.1,t.y+hv[1]*3.1], f1=[f0[0]+hv[0]*11,f0[1]+hv[1]*11];
+        var dp=kc?(kc==='motor'?.55:1.7):3.1, f0=[t.x+hv[0]*dp,t.y+hv[1]*dp], f1=[f0[0]+hv[0]*11,f0[1]+hv[1]*11];
         var q=[P(f0[0]+pv[0]*.5,f0[1]+pv[1]*.5,.7),P(f1[0]+pv[0]*3.4,f1[1]+pv[1]*3.4,0),P(f1[0]-pv[0]*3.4,f1[1]-pv[1]*3.4,0),P(f0[0]-pv[0]*.5,f0[1]-pv[1]*.5,.7)];
         var s0=P(f0[0],f0[1],.7), s1=P(f1[0],f1[1],0), g=ctx.createLinearGradient(s0[0],s0[1],s1[0],s1[1]);
         g.addColorStop(0,'rgba(255,246,205,'+(.5*inf.n)+')'); g.addColorStop(1,'rgba(255,246,205,0)');
@@ -1666,7 +1666,7 @@ function drawBike(b){
     var sh=at(.02,.24*k,1.42), el=at(.2,.3*k,1.14), hand=at(.34,.26*k,1.03);
     line(sh,el,col(KAOS,1),w(.14,1.1)); line(el,hand,'rgb(226,180,142)',w(.11,1)); dot(hand,w(.07,.7),col(DARK,1));
   }
-  ctx.globalAlpha=ride?clamp((SPAWN_X-x)/6,0,1):1;
+  ctx.globalAlpha=b.a!=null?b.a:(ride?clamp((SPAWN_X-x)/6,0,1):1);
   flat(x+.1,y+.12,1.5,.55,b.h,0,T.shade);
   roda(fwd?-.46:.46);
   if(ride){ kaki(-near); lengan(-near); }
@@ -1708,12 +1708,61 @@ function drawFork(k){
   rbox(k.x+hv[0]*.65,k.y+hv[1]*.65,.15,.22,.65,1.5,k.h,[58,68,84],[58,68,84]);
   if(k.carry) rbox(k.x+hv[0]*1.15,k.y+hv[1]*1.15,.22,.8,.65,.65,k.h,[184,140,86],[206,162,102]);
 }
+/* jenis truck dari ticket (atau dari plan untuk truk yang belum ber-ticket): motor dan Grand Max digambar sendiri */
+function jenisKecil(t){
+  var j=String((t.tk&&t.tk.jenisTruck)||(t.plan&&t.plan.jenisTruck)||'');
+  return /^\s*motor\s*$/i.test(j)?'motor':(/gran(d)?\s*max/i.test(j)?'gm':'');
+}
+function drawGrandMax(t){
+  var x=t.x, y=t.y, hx=Math.cos(t.h), hy=Math.sin(t.h), sg=rot?-1:1, W=1.3;
+  var near=sg*(hx-hy)>=0?1:-1, fwd=sg*(hx+hy)>0;
+  function at(f,l,z){ return P(x+hx*f-hy*l, y+hy*f+hx*l, z); }
+  function roda(f,l){
+    var ring=function(r,fill){ var q=[],i,a; for(i=0;i<14;i++){ a=i/14*6.2832; q.push(at(f+Math.cos(a)*r,l,.34+Math.sin(a)*r)); } poly(q,fill); };
+    ring(.34,col(TYRE,1)); ring(.18,col(HUB,1)); ring(.07,col(DARK,1.5));
+  }
+  // profil samping [depan, tinggi] diekstrusi selebar mobil; hanya sisi yang menghadap pandangan yang digambar
+  function badan(prof,w,c,kaca){
+    var h=w/2;
+    prof.forEach(function(a,i){
+      var b=prof[(i+1)%prof.length], nf=b[1]-a[1], nz=-(b[0]-a[0]), l=Math.hypot(nf,nz)||1; nf/=l; nz/=l;
+      var arah=sg*(hx+hy)*nf;
+      if(arah+nz*1.087<=.001) return;
+      var k=i===kaca, f=k?1.15:.8+.34*Math.max(0,nz)+.08*arah;
+      poly([at(a[0],-h,a[1]),at(b[0],-h,b[1]),at(b[0],h,b[1]),at(a[0],h,a[1])],col(k?GLASS:c,f),col(k?GLASS:c,f*.82),.6);
+    });
+    poly(prof.map(function(p){return at(p[0],h*near,p[1])}),col(c,.88),col(c,.62),.6);
+  }
+  function box(){
+    badan([[-1.6,.6],[.42,.6],[.42,1.95],[.3,2.05],[-1.5,2.05],[-1.6,1.95]],W*1.04,[232,235,240]);
+    poly([at(-1.6,W*.53*near,1.05),at(.42,W*.53*near,1.05),at(.42,W*.53*near,1.28),at(-1.6,W*.53*near,1.28)],col(t.col,1));
+  }
+  function kabin(){
+    badan([[.48,.4],[1.62,.4],[1.68,.95],[1.42,1.68],[1.25,1.76],[.48,1.76]],W,t.cab,2);
+    var s=(W/2+.01)*near;
+    poly([at(.66,s,1.1),at(1.55,s,1.1),at(1.36,s,1.6),at(.66,s,1.6)],col(GLASS,1));
+    line(at(1.12,s,1.04),at(1.12,s,.52),col(t.cab,.6),Math.max(.6,S*.05));
+  }
+  flat(x+.2,y+.15,3.6,1.5,t.h,0,T.shade);
+  [-1.05,1.15].forEach(function(f){ roda(f,-.6*near); });
+  badan([[-1.6,.38],[1.6,.38],[1.6,.62],[-1.6,.62]],W*.8,DARK);
+  if(fwd){ box(); kabin(); } else { kabin(); box(); }
+  if(fwd){ [-.45,.45].forEach(function(l){ var p=at(1.68,l,.72); ctx.fillStyle='rgb(255,244,190)'; ctx.beginPath(); ctx.arc(p[0],p[1],Math.max(1,S*.1),0,7); ctx.fill(); }); }
+  else{ [-.5,.5].forEach(function(l){ var p=at(-1.62,l,.75); ctx.fillStyle='rgb(224,52,44)'; ctx.beginPath(); ctx.arc(p[0],p[1],Math.max(1,S*.1),0,7); ctx.fill(); }); }
+  [-1.05,1.15].forEach(function(f){ roda(f,.66*near); });
+}
 function drawTruck(t,sel){
   var a=1;
   if(t.a!=null) a=clamp(t.a,0,1);
   else{ a=Math.min(clamp((SPAWN_X-t.x)/6,0,1),clamp((t.x-EXIT_X)/9,0,1)); }
   if(a<=0)return;
   ctx.globalAlpha=a;
+  var kecil=jenisKecil(t);
+  if(kecil){
+    if(sel) flat(t.x,t.y,kecil==='motor'?2.6:4.6,kecil==='motor'?1.6:2.4,t.h,0,rgba(T.accent,.14),rgba(T.accent,.95),2);
+    if(kecil==='motor') drawBike({x:t.x,y:t.y,h:t.h,c:t.cab,st:'in',a:a}); else drawGrandMax(t);
+    ctx.globalAlpha=1; return;
+  }
   var hv=[Math.cos(t.h),Math.sin(t.h)], th=t.th==null?t.h:t.th, tv=[Math.cos(th),Math.sin(th)];
   if(sel) flat(t.x,t.y,7.4,2.7,t.h,0,rgba(T.accent,.14),rgba(T.accent,.95),2);
   flat(t.x+.6,t.y+.4,6.2,1.6,t.h,0,T.shade);
@@ -2381,12 +2430,13 @@ function updAsap(dt){
     var jarak=t.asx==null?0:Math.hypot(t.x-t.asx,t.y-t.asy), jalan=jarak<3&&jarak/dt>.15;   // lompatan posisi diabaikan
     t.asx=t.x; t.asy=t.y;
     if(jalan){ if(t.diam>1){ t.ngebul=2.8; t.puf=0; } t.diam=0; } else t.diam=(t.diam||0)+dt;
-    if(!(t.ngebul>0)) return;
+    if(!(t.ngebul>0)||jenisKecil(t)==='motor') return;
     t.ngebul-=dt; t.puf-=dt;
     if(t.puf>0) return;
     t.puf=.14;
     var c=Math.cos(t.h), n=Math.sin(t.h);
-    ASAP.push({x:t.x+c*1.5-n*.8+rnd(-.1,.1), y:t.y+n*1.5+c*.8+rnd(-.1,.1), z:2.2, u:0});
+    var gm=jenisKecil(t)==='gm', af=gm?-1.75:1.5, al=gm?.45:.8;
+    ASAP.push({x:t.x+c*af-n*al+rnd(-.1,.1), y:t.y+n*af+c*al+rnd(-.1,.1), z:gm?.5:2.2, u:0});
   });
   ASAP.forEach(function(q){ q.u+=dt/1.8; q.z+=dt*1.1; q.x-=dt*.35; });
   ASAP=ASAP.filter(function(q){ return q.u<1; });
