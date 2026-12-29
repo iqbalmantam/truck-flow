@@ -762,7 +762,7 @@ const POLL_MS = 15000;          // tab biasa
 const POLL_FAST_MS = 5000;      // tab Gudang dan Monitor (butuh data terbaru)
 const TZ_OFFSET = '+07:00';    // WIB
 const TRX_TYPES = ['Inbound', 'Outbound'];
-const TRUCK_TYPES = ['Wingbox', 'Big Mama', '40 Feet Container', '20 Feet Container', 'Losbak', 'Tronton', 'Blind Van', 'CDD', 'CDE', 'Mobil Pribadi'];
+const TRUCK_TYPES = ['Wingbox', 'Big Mama', '40 Feet Container', '20 Feet Container', 'Losbak', 'Tronton', 'Blind Van', 'CDD', 'CDE', 'Mobil Pribadi', 'Motor', 'Fuso', 'Grand Max'];
 // Ringkasan muatan: plan baru memakai transaksi/truck/PO-DO, data lama tetap tampil barang → tujuan
 const tripInfo = x => x.jenisTransaksi ? [x.customer, x.origin && 'Origin ' + x.origin, x.jenisTransaksi, x.jenisTruck, x.noPoDo].filter(Boolean).join(' · ')
   : (x.jenisBarang || x.tujuan ? (x.jenisBarang || '') + ' → ' + (x.tujuan || '') : '');

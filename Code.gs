@@ -64,7 +64,7 @@ function dockName_(n) { return (n <= 12 ? 'Depan ' : 'Belakang ') + DOCK_LABELS[
 
 // Pilihan yang sama dengan form Admin Plan di index.html
 const TRX_TYPES = ['Inbound', 'Outbound'];
-const TRUCK_TYPES = ['Wingbox', 'Big Mama', '40 Feet Container', '20 Feet Container', 'Losbak', 'Tronton', 'Blind Van', 'CDD', 'CDE', 'Mobil Pribadi'];
+const TRUCK_TYPES = ['Wingbox', 'Big Mama', '40 Feet Container', '20 Feet Container', 'Losbak', 'Tronton', 'Blind Van', 'CDD', 'CDE', 'Mobil Pribadi', 'Motor', 'Fuso', 'Grand Max'];
 
 // Aksi scan: siapa boleh, dari status apa ke status apa
 const SCAN_ACTIONS = {
