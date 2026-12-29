@@ -1713,6 +1713,15 @@ function jenisKecil(t){
   var j=String((t.tk&&t.tk.jenisTruck)||(t.plan&&t.plan.jenisTruck)||'');
   return /^\s*motor\s*$/i.test(j)?'motor':(/gran(d)?\s*max/i.test(j)?'gm':'');
 }
+function motorBerhenti(t){
+  return /^(working|done)$/.test(t.phase) || (!t.rt && (!!t.plan||/^(queued|parked)$/.test(t.phase)));   // di dock rute merapat masih tersimpan
+}
+function drawPengendara(t){
+  var hx=Math.cos(t.h), hy=Math.sin(t.h), near=(rot?-1:1)*(hx-hy)>=0?1:-1;
+  var x=t.x-hy*.8*near, y=t.y+hx*.8*near;                 // sisi motor yang terlihat
+  drawPerson({x:x,y:y,dx:hx,dy:hy,mv:false,ph:(t.n%10)/3,top:col(t.cab,1),pants:'rgb(36,44,58)'});
+  var h=P(x-hy*.55*near,y+hx*.55*near,.95); ctx.fillStyle=col(t.cab,1.15); ctx.beginPath(); ctx.arc(h[0],h[1],Math.max(1.2,S*.2),0,7); ctx.fill();   // helm ditenteng
+}
 function drawGrandMax(t){
   var x=t.x, y=t.y, hx=Math.cos(t.h), hy=Math.sin(t.h), sg=rot?-1:1, W=1.3;
   var near=sg*(hx-hy)>=0?1:-1, fwd=sg*(hx+hy)>0;
@@ -1760,7 +1769,11 @@ function drawTruck(t,sel){
   var kecil=jenisKecil(t);
   if(kecil){
     if(sel) flat(t.x,t.y,kecil==='motor'?2.6:4.6,kecil==='motor'?1.6:2.4,t.h,0,rgba(T.accent,.14),rgba(T.accent,.95),2);
-    if(kecil==='motor') drawBike({x:t.x,y:t.y,h:t.h,c:t.cab,st:'in',a:a}); else drawGrandMax(t);
+    if(kecil==='motor'){
+      var turun=motorBerhenti(t);                       // berhenti: pengendara turun dan berdiri di samping motor
+      drawBike({x:t.x,y:t.y,h:t.h,c:t.cab,st:turun?'parked':'in',a:a});
+      if(turun){ ctx.globalAlpha=a; drawPengendara(t); }
+    } else drawGrandMax(t);
     ctx.globalAlpha=1; return;
   }
   var hv=[Math.cos(t.h),Math.sin(t.h)], th=t.th==null?t.h:t.th, tv=[Math.cos(th),Math.sin(th)];
@@ -2051,14 +2064,15 @@ function dockMark(t,cx,cy,r){
     ctx.setLineDash([5,5]); ctx.lineWidth=1.5; ctx.strokeStyle=rgba(T.green,.6); ringPath(cx,cy,r,0,6.2832);
   }else if(t.phase==='working'||t.phase==='done'){
     var sv=sevOf(t), c=sv?SEV_COL[sv]:(t.phase==='done'?T.teal:T.orange), a0=-Math.PI/2;
+    var turunLabel=jenisKecil(t)?Math.max(18,S*2.1):0;   // kendaraan kecil: label waktu di bawahnya agar tidak menutupi
     if(t.phase==='working'){
       var age=ageMin(t), f=Math.min(1,age/EXPECT);
       ctx.lineWidth=3; ctx.strokeStyle=rgba(c,.25); ringPath(cx,cy,r,0,6.2832);
       ctx.strokeStyle=rgba(c,1); ringPath(cx,cy,r,a0,a0+6.2832*Math.max(.02,f));
-      if(big){ var rem=EXPECT-age, q=P(cx,cy,0); pill(q[0],q[1],(rem>=0?'':'+')+shortDur(Math.abs(rem)),c); }
+      if(big){ var rem=EXPECT-age, q=P(cx,cy,0); pill(q[0],q[1]+turunLabel,(rem>=0?'':'+')+shortDur(Math.abs(rem)),c); }
     }else{
       ctx.lineWidth=3.2; ctx.strokeStyle=rgba(c,.4+.5*(.5+.5*Math.sin(CLK*3.2))); ringPath(cx,cy,r,0,6.2832);
-      if(big){ var q2=P(cx,cy,0); pill(q2[0],q2[1],'Out',c); }
+      if(big){ var q2=P(cx,cy,0); pill(q2[0],q2[1]+turunLabel,'Out',c); }
     }
   }
   ctx.restore();
