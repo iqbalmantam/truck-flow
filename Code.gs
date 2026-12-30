@@ -22,7 +22,12 @@ const TZ = 'Asia/Jakarta';
 
 // PIN per role. Kosongkan ('') bila tidak ingin memakai PIN.
 // Ini pengaman ringan agar role tidak salah pakai, bukan pengganti login Google.
-const ROLE_PINS = { admin: '', security: '', checker: '' };
+const ROLE_PINS = { admin: '', security: '', checker: '', management: '' };
+
+// Password Management TIDAK ditulis di sini (kode ini ada di GitHub). Atur lewat menu Sheet:
+// TRCM > Atur password Management. Selama belum diatur, role Management tidak bisa dipakai.
+const MGMT_KEY = 'MGMT_PASSWORD';
+const MGMT_MAX_GAGAL = 10;   // setelah 10 kali salah, login Management ditahan 10 menit
 
 // Dashboard hanya memuat data N hari ke belakang (+ semua yang masih aktif)
 // supaya aplikasi tetap cepat walau Sheet sudah berisi ribuan baris.
@@ -36,7 +41,7 @@ const SOURCE_PLAN = { id: '1sbUBbtZxS1wZRC0Mlzp_zJBVNjrykNY6FqW1kbBC7ls', sheet:
 // Nomor kolom sumber (0-based): C=Aktivitas, D=Klien, F=ETA/ETD, H=Doc Number, Q=Tipe Truk, R=Nopol Planned, T=Windows Time, W=Status Eksekusi
 const SRC = { TRX: 2, CUST: 3, DATE: 5, PODO: 7, ORIGIN: 8, TRUCK: 16, PLAT: 17, TIME: 19, STATUS: 22 };
 
-const SHEETS = { PLAN: 'Admin_Plan', TICKET: 'Tickets', LOG: 'Scan_Log' };
+const SHEETS = { PLAN: 'Admin_Plan', TICKET: 'Tickets', LOG: 'Scan_Log', LIBUR: 'Hari_Libur', KOMENTAR: 'Komentar' };
 
 const ST = {
   WAIT: 'Waiting Bongkar',
@@ -49,7 +54,9 @@ const ST = {
 const HEADERS = {
   Admin_Plan: ['No', 'Tanggal', 'Waktu', 'No_Plat', 'Driver', 'Jenis_Barang', 'Tujuan', 'Status_Plan', 'Created_At', 'Created_By', 'Jenis_Transaksi', 'Jenis_Truck', 'No_PoDo', 'Customer', 'Origin'],
   Tickets: ['Ticket_ID', 'Plan_No', 'Tanggal', 'No_Plat', 'Driver', 'Jenis_Barang', 'Tujuan', 'Status', 'Created_By', 'Created_At', 'Updated_At', 'Notes', 'Start_At', 'Finish_At', 'Out_At', 'Dock', 'Jenis_Transaksi', 'Jenis_Truck', 'No_PoDo', 'Customer', 'Origin'],
-  Scan_Log: ['Timestamp', 'Ticket_ID', 'No_Plat', 'Role', 'Status_Baru', 'Scanner_By', 'Keterangan']
+  Scan_Log: ['Timestamp', 'Ticket_ID', 'No_Plat', 'Role', 'Status_Baru', 'Scanner_By', 'Keterangan'],
+  Hari_Libur: ['Tanggal', 'Keterangan'],  // tanggal merah; di menu Summary dihitung seperti hari Minggu
+  Komentar: ['Timestamp', 'Ticket_ID', 'No_Plat', 'Nama', 'Komentar', 'Status_Saat_Itu']
 };
 
 // Indeks kolom (0-based) agar tidak ada "angka ajaib" tersebar di kode
@@ -136,6 +143,7 @@ function onOpen() {
       .addItem('Siapkan sheet (setup)', 'setup')
       .addItem('Aktifkan salin otomatis Admin_Plan ALL OPS', 'aktifkanSalinOtomatis')
       .addItem('Isi data contoh', 'seedDemo')
+      .addItem('Atur password Management', 'aturPasswordManagement')
       .addToUi();
   } catch (e) { /* bukan container-bound, abaikan */ }
 }
@@ -182,6 +190,12 @@ function apiCall(req) {
       return { ok: true, data: ticketLog_(payload.ticketId) };
     }
 
+    // Menu Summary: data mentah ringkas untuk rentang tanggal; hitungannya dilakukan di aplikasi
+    if (action === 'summary') {
+      auth_(req, ['management']);
+      return { ok: true, data: summaryData_(payload.from, payload.to) };
+    }
+
     // Cari ticket di seluruh riwayat (dashboard hanya membawa beberapa hari terakhir)
     if (action === 'search') {
       auth_(req);
@@ -195,7 +209,8 @@ function apiCall(req) {
       ticketFromPlan:     { roles: ['security'], fn: ticketFromPlan_ },
       ticketManual:       { roles: ['security'], fn: ticketManual_ },
       scan:               { roles: ['checker', 'security'], fn: scan_ },
-      correct:            { roles: ['admin', 'checker', 'security'], fn: correct_ }
+      correct:            { roles: ['admin', 'checker', 'security'], fn: correct_ },
+      comment:            { roles: ['management'], fn: comment_ }
     };
     const w = writers[action];
     if (!w) throw new UserError('Aksi tidak dikenal: ' + action);
@@ -227,7 +242,8 @@ function getConfig_() {
     pinRequired: {
       admin: !!ROLE_PINS.admin,
       security: !!ROLE_PINS.security,
-      checker: !!ROLE_PINS.checker
+      checker: !!ROLE_PINS.checker,
+      management: true
     }
   };
 }
@@ -235,11 +251,38 @@ function getConfig_() {
 function auth_(req, allowedRoles) {
   const role = String(req.role || '');
   if (!ROLE_PINS.hasOwnProperty(role)) throw new UserError('Role tidak dikenal.');
-  const pin = ROLE_PINS[role];
-  if (pin && String(req.pin || '') !== String(pin)) throw new UserError('PIN salah.');
+  if (role === 'management') {
+    cekPasswordManagement_(req.pin);
+  } else {
+    const pin = ROLE_PINS[role];
+    if (pin && String(req.pin || '') !== String(pin)) throw new UserError('PIN salah.');
+  }
   if (allowedRoles && allowedRoles.indexOf(role) === -1) {
     throw new UserError('Role ' + role + ' tidak berhak melakukan aksi ini.');
   }
+}
+
+function cekPasswordManagement_(diketik) {
+  const benar = PropertiesService.getScriptProperties().getProperty(MGMT_KEY);
+  if (!benar) throw new UserError('Password Management belum diatur. Buka Sheet TRCM, menu TRCM > Atur password Management.');
+  const cache = CacheService.getScriptCache(), gagal = Number(cache.get('mgmtGagal')) || 0;
+  if (gagal >= MGMT_MAX_GAGAL) throw new UserError('Terlalu banyak password salah. Coba lagi 10 menit lagi.');
+  if (String(diketik || '') !== benar) {
+    cache.put('mgmtGagal', String(gagal + 1), 600);
+    throw new UserError('Password salah.');
+  }
+}
+
+// Dijalankan dari menu Sheet: TRCM > Atur password Management
+function aturPasswordManagement() {
+  const ui = SpreadsheetApp.getUi();
+  const jawab = ui.prompt('Password Management', 'Ketik password baru (minimal 8 karakter):', ui.ButtonSet.OK_CANCEL);
+  if (jawab.getSelectedButton() !== ui.Button.OK) return;
+  const baru = jawab.getResponseText().trim();
+  if (baru.length < 8 || baru.length > 64) { ui.alert('Password harus 8 sampai 64 karakter. Tidak ada yang diubah.'); return; }
+  PropertiesService.getScriptProperties().setProperty(MGMT_KEY, baru);
+  CacheService.getScriptCache().remove('mgmtGagal');
+  ui.alert('Password Management tersimpan.');
 }
 
 // ------------------------------------------------------------
@@ -283,7 +326,9 @@ function formatSheet_(sh, name) {
   const textCols = {
     Admin_Plan: [P.DATE, P.TIME, P.PLAT, P.CREATED, P.PODO, P.CUST, P.ORIGIN],
     Tickets: [T.DATE, T.PLAT, T.CREATED, T.UPDATED, T.START, T.FINISH, T.OUT, T.PODO, T.CUST, T.ORIGIN],
-    Scan_Log: [0, 1, 2]
+    Scan_Log: [0, 1, 2],
+    Hari_Libur: [0],
+    Komentar: [0, 1, 2, 3, 4, 5]
   }[name];
   textCols.forEach(function (c) {
     sh.getRange(2, c + 1, sh.getMaxRows() - 1, 1).setNumberFormat('@');
@@ -618,9 +663,31 @@ function dashboardCached_() {
 
 function tickets_() {
   const from = daysAgoStr_(DAYS_BACK);
-  return readRows_(sheet_(SHEETS.TICKET), HEADERS.Tickets.length)
+  return denganKomentar_(readRows_(sheet_(SHEETS.TICKET), HEADERS.Tickets.length)
     .map(toTicket_)
-    .filter(function (t) { return t.ticketId && t.status !== ST.VOID && (isActive_(t) || t.tanggal >= from || t.outAt.slice(0, 10) >= from); });
+    .filter(function (t) { return t.ticketId && t.status !== ST.VOID && (isActive_(t) || t.tanggal >= from || t.outAt.slice(0, 10) >= from); }));
+}
+
+// Komentar Management, ditempel ke ticket-nya (terlama di atas)
+function denganKomentar_(tickets) {
+  const map = {};
+  readRows_(sheet_(SHEETS.KOMENTAR), HEADERS.Komentar.length).forEach(function (r) {
+    const id = cellText_(r.v[1]);
+    (map[id] = map[id] || []).push({ at: cellText_(r.v[0], 'datetime'), name: cellText_(r.v[3]), text: cellText_(r.v[4]) });
+  });
+  tickets.forEach(function (t) { t.comments = map[t.ticketId] || []; });
+  return tickets;
+}
+
+// payload: { ticketId, text }. Hanya untuk truk yang prosesnya masih berjalan.
+function comment_(d, req) {
+  const id = clean_(d.ticketId, 40, 'Kode ticket', true);
+  const text = clean_(d.text, 300, 'Komentar', true);
+  const t = readRows_(sheet_(SHEETS.TICKET), HEADERS.Tickets.length).map(toTicket_).filter(function (x) { return x.ticketId === id; })[0];
+  if (!t) throw new UserError('Ticket tidak ditemukan.');
+  if (!isActive_(t)) throw new UserError('Truk ini sudah ' + (t.status === ST.VOID ? 'dibatalkan' : 'keluar') + ', komentar tidak bisa ditambahkan.');
+  sheet_(SHEETS.KOMENTAR).appendRow([nowStr_(), t.ticketId, t.noPlat, clean_(req.name, 40, '', false) || 'Management', text, t.status]);
+  return denganKomentar_([t])[0];
 }
 
 // Membuka spreadsheet ALL OPS adalah bagian paling lambat, jadi hasilnya disimpan 60 detik (khusus tampilan)
@@ -991,17 +1058,40 @@ function correct_(d, req) {
 
 // Nama per langkah. Baris koreksi tidak dihitung; scan ulang menimpa scan sebelumnya.
 // Cocokkan no plat, kode ticket, customer, PO/DO, driver, origin. Harus sama dengan matchFind di index.html.
+// Ticket (selain yang dibatalkan) yang dibuat pada from..to, plus 1 hari sesudahnya untuk Shift 2 yang lewat tengah malam
+function summaryData_(from, to) {
+  const ok = /^\d{4}-\d{2}-\d{2}$/;
+  if (!ok.test(String(from)) || !ok.test(String(to)) || from > to) throw new UserError('Rentang tanggal tidak valid.');
+  const akhir = new Date(Date.parse(to + 'T00:00:00Z') + 86400000).toISOString().slice(0, 10);
+  const rows = readRows_(sheet_(SHEETS.TICKET), HEADERS.Tickets.length).map(toTicket_)
+    .filter(function (t) { const d = t.createdAt.slice(0, 10); return t.ticketId && t.status !== ST.VOID && d >= from && d <= akhir; })
+    .map(function (t) {
+      return { createdAt: t.createdAt, startAt: t.startAt, finishAt: t.finishAt, outAt: t.outAt, status: t.status, customer: t.customer };
+    });
+  return { tickets: rows, holidays: holidays_(), serverNow: nowStr_() };
+}
+
+// Sheet Hari_Libur: kolom A boleh 2027-01-01 atau 01/01/2027
+function holidays_() {
+  return readRows_(sheet_(SHEETS.LIBUR), 2).map(function (r) {
+    const s = cellText_(r.v[0]).trim();
+    const m = /^(\d{1,2})[\/-](\d{1,2})[\/-](\d{4})$/.exec(s);
+    return m ? m[3] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[1]).slice(-2) : s.slice(0, 10);
+  }).filter(function (s) { return /^\d{4}-\d{2}-\d{2}$/.test(s); });
+}
+
 function searchTickets_(query) {
   const q = clean_(query, 60, 'Kata pencarian', true).toLowerCase();
   if (q.length < 3) return [];
   const plat = normPlat_(q);
-  return readRows_(sheet_(SHEETS.TICKET), HEADERS.Tickets.length)
+  const hasil = readRows_(sheet_(SHEETS.TICKET), HEADERS.Tickets.length)
     .map(toTicket_)
     .filter(function (t) {
       return t.ticketId && t.status !== ST.VOID && ((plat && normPlat_(t.noPlat).indexOf(plat) >= 0) ||
         [t.ticketId, t.customer, t.noPoDo, t.driver, t.origin].join('\n').toLowerCase().indexOf(q) >= 0);
     })
     .slice(-50).reverse();   // 50 terbaru
+  return denganKomentar_(hasil);
 }
 
 function ticketLog_(ticketId) {

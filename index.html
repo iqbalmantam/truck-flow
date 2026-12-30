@@ -169,7 +169,7 @@ h1,h2,h3,p{margin:0}
 .role-c span{font-size:14px;color:var(--muted);display:block;line-height:1.3}
 .role input:checked + .role-c{border-color:var(--rc);background:var(--card);box-shadow:0 0 0 4px color-mix(in srgb,var(--rc) 18%,transparent)}
 .role input:focus-visible + .role-c{outline:3px solid var(--focus);outline-offset:2px}
-.r-admin{--rc:var(--blue);--rt:var(--blue-t);--rx:var(--blue-x)} .r-security{--rc:var(--green);--rt:var(--green-t);--rx:var(--green-x)} .r-checker{--rc:var(--orange);--rt:var(--orange-t);--rx:var(--orange-x)}
+.r-admin{--rc:var(--blue);--rt:var(--blue-t);--rx:var(--blue-x)} .r-security{--rc:var(--green);--rt:var(--green-t);--rx:var(--green-x)} .r-checker{--rc:var(--orange);--rt:var(--orange-t);--rx:var(--orange-x)} .r-management{--rc:var(--purple);--rt:var(--purple-t);--rx:var(--purple-x)}
 .field{display:block;margin-bottom:14px}
 .field>span{display:block;font-weight:600;font-size:14px;margin-bottom:6px}
 .field em{font-style:normal;color:var(--muted);font-weight:400}
@@ -433,7 +433,7 @@ dialog::backdrop{background:rgba(6,13,23,.62);backdrop-filter:blur(3px)}
   .me-name{max-width:72px}
   .me{gap:6px}
   .hbtn{width:44px;height:44px}
-  .me-name{max-width:60px;min-width:0}
+  .me-name{max-width:72px;min-width:0} .me-name small{font-size:11px}
   .me{min-width:0}
   .brand{min-width:0;flex:0 1 auto}
   .brand h1{font-size:24px;letter-spacing:.1em}
@@ -635,6 +635,64 @@ html.live-full .livewrap{position:fixed;top:env(safe-area-inset-top);right:env(s
   .pass{border-radius:0;margin:0;box-shadow:0 0 0 2px #000 inset;-webkit-print-color-adjust:exact;print-color-adjust:exact}
   .pass .perf::before,.pass .perf::after{display:none}
 }
+/* ---------- summary ---------- */
+#smFilter [hidden]{display:none}
+.sm-chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+.sm-chip{min-height:44px;padding:0 14px;border:0;border-radius:12px;background:var(--card);color:var(--tx2);font-weight:600;font-size:14px;cursor:pointer;box-shadow:0 0 0 1px var(--line) inset}
+.sm-chip[aria-pressed="true"]{background:var(--btn);color:var(--btn-tx);box-shadow:none}
+.sm-fields{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:10px}
+.sm-fields label{flex:1 1 140px;max-width:240px;font-size:13px;font-weight:600;color:var(--muted)}
+.sm-fields .inp{display:block;margin-top:4px}
+.sm-note{font-size:13px;color:var(--muted);line-height:1.35;margin:0 0 10px}
+.sm-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+.sm-kpis b{font-size:36px}
+.sm-kpis small{display:block;font-size:12px;line-height:1.25;color:var(--muted)}
+.sm-kpis small.good{color:var(--green-x)} .sm-kpis small.bad{color:var(--red-x)}
+#smBody h3{font-family:var(--fd);font-size:22px;line-height:1.1;margin:0 0 10px}
+#smBody .panel{min-width:0}
+.sm-scroll{overflow-x:auto}
+.sm-bars{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:3px;align-items:end}
+.sm-bars+.sm-bars{margin-top:8px}
+.sm-bar{display:flex;flex-direction:column;justify-content:flex-end;align-items:center;min-width:0;height:134px}
+.sm-bar b{font-size:11px;line-height:1.3;color:var(--tx2)}
+.sm-bar i{display:block;width:100%;max-width:36px;border-radius:4px 4px 0 0;background:var(--blue)}
+.sm-bar span{font-size:11px;color:var(--muted);border-top:1px solid var(--line2);width:100%;text-align:center}
+.sm-bar.s2 i,.sm-legend .s2::before{background:var(--purple)}
+.sm-bar.off i,.sm-legend .off::before{background:var(--line2)}
+.sm-bar.brk i,.sm-legend .brk::before{background:repeating-linear-gradient(45deg,var(--orange) 0 3px,transparent 3px 5px);box-shadow:0 0 0 1px var(--orange) inset}
+.sm-legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12px;color:var(--tx2);margin:10px 0 4px}
+.sm-legend span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;background:var(--blue)}
+.sm-table{width:100%;border-collapse:collapse;font-size:14px}
+.sm-table td{white-space:nowrap}
+.sm-table th,.sm-table td{padding:7px 3px;border-bottom:1px solid var(--line);text-align:right;vertical-align:top}
+.sm-table th:first-child{text-align:left;font-weight:500;color:var(--tx2)}
+.sm-table thead th{font-weight:600}
+.sm-table tbody tr:last-child>*{border-bottom:0}
+.sm-table small{display:block;font-size:12px;color:var(--muted);font-weight:400}
+.sm-stage b{font-family:var(--fd);font-size:24px;line-height:1.1}
+.sm-rank{list-style:none;margin:0;padding:0}
+.sm-rank li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;margin-bottom:10px;font-size:14px}
+.sm-rank span{overflow-wrap:anywhere}
+.sm-rank i{grid-column:1/-1;height:6px;border-radius:3px;background:var(--blue)}
+.sm-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+@media(min-width:900px){
+  .sm-kpis{grid-template-columns:repeat(4,minmax(0,1fr))}
+  #smBody{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:16px;align-items:start}
+  #smBody>.sm-kpis,#smBody>.empty,#smBody>.panel:first-of-type{grid-column:1/-1}
+}
+/* ---------- komentar ---------- */
+.tk-note{display:flex;gap:6px;align-items:flex-start;margin-top:8px;padding:7px 9px;border-radius:10px;background:var(--purple-t);color:var(--tx);font-size:13px;line-height:1.35;text-align:left}
+.tk-note .ic{width:16px;height:16px;flex:none;margin-top:1px;color:var(--purple-x)}
+.tk-note span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.cm{margin:12px 0}
+.cm h3{font-family:var(--fd);font-size:22px;line-height:1.1;margin:0 0 8px}
+.cm ul{list-style:none;margin:0 0 10px;padding:0;display:grid;gap:8px}
+.cm li{background:var(--purple-t);border-radius:10px;padding:8px 10px}
+.cm li small{font-size:12px;color:var(--tx2)}
+.cm li p{margin:2px 0 0;font-size:14px;line-height:1.4;overflow-wrap:anywhere}
+.cm label{display:block;font-size:13px;font-weight:600;color:var(--muted);margin-bottom:4px}
+.cm textarea{resize:vertical}
+#cmErr{color:var(--red-x);font-size:13px;margin:4px 0}
 </style>
 </head>
 <body>
@@ -657,6 +715,8 @@ html.live-full .livewrap{position:fixed;top:env(safe-area-inset-top);right:env(s
   <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
   <symbol id="i-box" viewBox="0 0 24 24"><path d="M3 7l9-4 9 4v10l-9 4-9-4z"/><path d="M3 7l9 4 9-4M12 11v10"/></symbol>
   <symbol id="i-warehouse" viewBox="0 0 24 24"><path d="M3 10l9-6 9 6v10H3z"/><path d="M8 20v-6h8v6M8 17h8"/></symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 4v16h16M8 16v-5M12.5 16V8M17 16v-7"/></symbol>
+<symbol id="i-note" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></symbol>
   <symbol id="i-board" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15 4v16"/></symbol>
   <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.5-4.5"/></symbol>
   <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17h.01"/></symbol>
@@ -785,7 +845,9 @@ const ROLES = {
   security: { label: 'Security', desc: 'Buat ticket dari plan atau manual, lalu Truck Out', icon: 'shield', steps: [2, 5],
               tabs: [['ticket', 'Ticket', 'ticket'], ['out', 'Truck Out', 'exit'], ['monitor', 'Monitor', 'board'], ['live', 'Gudang', 'warehouse']] },
   checker:  { label: 'Checker',  desc: 'Scan ticket untuk Start dan Finish Loading', icon: 'scan', steps: [3, 4],
-              tabs: [['scan', 'Scan', 'scan'], ['monitor', 'Monitor', 'board'], ['live', 'Gudang', 'warehouse']] }
+              tabs: [['scan', 'Scan', 'scan'], ['monitor', 'Monitor', 'board'], ['live', 'Gudang', 'warehouse']] },
+  management: { label: 'Management', desc: 'Pantau proses, beri komentar, lihat Summary', icon: 'chart', steps: [],
+              tabs: [['monitor', 'Monitor', 'board'], ['live', 'Gudang', 'warehouse'], ['summary', 'Summary', 'chart']] }
 };
 
 // Dock = pasangan pintu (satu slot satu truk), nomor slot 1..17. Harus sama dengan DOCK_MAP di Code.gs.
@@ -1085,6 +1147,15 @@ const Demo = (() => {
       save(); return t;
     }
   };
+  actions.comment = (d, r) => {
+    if (r.role !== 'management') fail('Komentar hanya untuk role management.');
+    const t = db.tickets.find(x => x.ticketId === d.ticketId), text = String(d.text || '').trim().slice(0, 300);
+    if (!t || t.status === ST.OUT || t.status === ST.VOID) fail('Komentar hanya untuk truk yang prosesnya masih berjalan.');
+    if (!text) fail('Komentar wajib diisi.');
+    t.comments = [...(t.comments || []), { at: nowStr(), name: r.name || 'Management', text }];
+    save(); return t;
+  };
+  actions.summary = d => ({ tickets: db.tickets.filter(t => t.status !== ST.VOID && String(t.createdAt).slice(0, 10) >= d.from), holidays: db.holidays || [], serverNow: nowStr() });
   return {
     call(req) {
       return new Promise(resolve => setTimeout(() => {
@@ -1196,6 +1267,7 @@ async function loadTickets() {
 function mergeTicket(t) {
   S.rev++;
   const L = S.data.tickets, i = L.findIndex(x => x.ticketId === t.ticketId);
+  if (i >= 0 && !t.comments) t.comments = L[i].comments;      // jawaban scan / koreksi tidak membawa komentar
   if (i >= 0) L[i] = t; else L.push(t);
   if (t.planNo !== '' && t.planNo != null) {
     const p = S.data.plans.find(x => String(x.no) === String(t.planNo));
@@ -1273,7 +1345,38 @@ function ticketCard(t) {
   return `<button class="tk c-${m.k}${freshIds.has(t.ticketId) ? ' fresh' : ''}" data-act="open-ticket" data-id="${esc(t.ticketId)}">
     <div class="tk-top">${plate(t.noPlat)}<span class="tk-id">${t.dock ? 'Dock ' + dockName(t.dock) + ' · ' : ''}${esc(t.ticketId.slice(-13))}</span></div>
     <div class="tk-in">${trxBadge(t)} <strong>${esc(t.driver)}</strong> <span>${esc(tripInfo(t))}</span></div>
-    <div class="tk-time">${time}</div></button>`;
+    <div class="tk-time">${time}</div>${commentPeek(t)}</button>`;
+}
+
+/* ---------- komentar Management ---------- */
+function commentPeek(t) {
+  const c = t.comments || [], last = c[c.length - 1];
+  if (!last) return '';
+  return `<div class="tk-note">${icon('note')}<span><b>${c.length > 1 ? c.length + ' komentar. Terbaru: ' : ''}${esc(last.name)}</b> ${esc(last.text)}</span></div>`;
+}
+function commentBox(t) {
+  const c = t.comments || [], canWrite = S.role === 'management' && t.status !== ST.OUT && t.status !== ST.VOID;
+  if (!c.length && !canWrite) return '';
+  return `<section class="cm" id="cmBox" aria-label="Komentar Management"><h3>Komentar Management</h3>
+    ${c.length ? `<ul>${c.map(x => `<li><small>${esc(x.name)}, ${esc(String(x.at).slice(5, 16))}</small><p>${esc(x.text)}</p></li>`).join('')}</ul>` : '<p class="muted">Belum ada komentar.</p>'}
+    ${canWrite ? `<label for="cmText">Tulis komentar</label><textarea class="inp" id="cmText" rows="2" maxlength="300"></textarea>
+      <p id="cmErr" role="alert"></p><button type="button" class="btn btn-block" data-act="comment-save" data-id="${esc(t.ticketId)}">Kirim komentar</button>` : ''}</section>`;
+}
+async function commentSave(btn) {
+  const id = btn.dataset.id, text = $('#cmText').value.trim();
+  if (!text) { $('#cmErr').textContent = 'Tulis komentar dulu.'; return; }
+  if (btn.disabled) return;
+  btn.disabled = true; btn.textContent = 'Mengirim…'; $('#cmErr').textContent = '';
+  try {
+    const t = await api('comment', { ticketId: id, text });
+    mergeTicket(t);
+    const i = Find.list.findIndex(x => x.ticketId === id); if (i >= 0) Find.list[i] = t;
+    const box = $('#cmBox'); if (box && box.querySelector('[data-id]').dataset.id === id) box.outerHTML = commentBox(t);
+    refresh(); toast('Komentar terkirim');
+  } catch (e) {
+    const err = $('#cmErr'); if (err) err.textContent = e.message;
+    btn.disabled = false; btn.textContent = 'Kirim komentar';
+  }
 }
 
 // Dock yang sedang dipakai truk (Sedang Bongkar; truk selesai bongkar sudah pindah ke parkiran) -> { nomorSlot: noPlat }
@@ -1441,6 +1544,7 @@ function openTicket(t, fresh) {
       <p style="margin-bottom:10px">${badge(t.status)}</p>
       <ul class="tl">${tl}</ul>
       ${dur ? `<div class="dur">${dur}</div>` : ''}
+      ${commentBox(t)}
       ${fixButtons(t)}
       <div style="display:flex;gap:10px"><button class="btn btn-ghost" style="flex:1" data-act="close">Tutup</button><button class="btn" style="flex:1" data-act="print">${icon('print')}Cetak</button></div>
     </div>`;
@@ -1781,6 +1885,253 @@ VIEWS.monitor = {
 };
 
 /* =====================================================================
+   SUMMARY: perhitungan (tanpa DOM)
+   ===================================================================== */
+/*SUM-LOGIC*/
+const Sum = (() => {
+  const DAY = 86400000, MIN = 60000;
+  const LIMIT = { queue: 60, work: 60, out: 20 };        // menit; sama dengan batas merah di Gudang Live
+  const ms = s => (s ? Date.parse(String(s).replace(' ', 'T') + 'Z') : NaN);   // jam dinding, tanpa zona
+  const iso = t => new Date(t).toISOString().slice(0, 10);
+  const day = d => Date.parse(d + 'T00:00:00Z');
+  const add = (d, n) => iso(day(d) + n * DAY);
+  const dayType = (d, hol) => { const w = new Date(day(d)).getUTCDay(); return w === 0 || hol.has(d) ? 'libur' : w === 6 ? 'sabtu' : 'kerja'; };
+  const SHIFT = { kerja: { s1: [510, 1020], s2: [1020, 1500] }, sabtu: { s1: [540, 720], s2: [780, 960] } };   // menit sejak 00:00
+  const BREAK = [[720, 780], [1080, 1140]];             // istirahat, hanya Senin-Jumat
+  const WORK_HOURS = { kerja: { s1: 7.5, s2: 7 }, sabtu: { s1: 3, s2: 3 } };
+
+  /* tanggal kerja + kelompok shift dari jam datang (ticket dibuat) */
+  function place(createdAt, hol) {
+    const d = String(createdAt).slice(0, 10), m = +String(createdAt).slice(11, 13) * 60 + +String(createdAt).slice(14, 16);
+    if (m < 60 && dayType(add(d, -1), hol) === 'kerja') return { date: add(d, -1), shift: 's2', min: m };   // ekor Shift 2 kemarin
+    const type = dayType(d, hol);
+    if (type === 'libur') return { date: d, shift: 'lembur', min: m };
+    const S = SHIFT[type];
+    const shift = m >= S.s1[0] && m < S.s1[1] ? 's1' : m >= S.s2[0] && m < S.s2[1] ? 's2' : 'luar';
+    return { date: d, shift, min: m };
+  }
+  /* lama a..b dikurangi jam istirahat hari kerja */
+  function netMin(a, b, hol) {
+    let cut = 0;
+    for (let d = iso(a); day(d) <= b; d = add(d, 1)) {
+      if (dayType(d, hol) !== 'kerja') continue;
+      for (const [x, y] of BREAK) cut += Math.max(0, Math.min(b, day(d) + y * MIN) - Math.max(a, day(d) + x * MIN));
+    }
+    return (b - a - cut) / MIN;
+  }
+  function row(t, hol, now) {
+    const c = ms(t.createdAt), s = ms(t.startAt), f = ms(t.finishAt), o = ms(t.outAt), p = place(t.createdAt, hol);
+    const r = { ...p, customer: String(t.customer || '').trim() || 'Tanpa customer', state: 'incomplete' };
+    if (t.status === ST.OUT) {
+      if (s >= c && f >= s && o >= f && o - c <= DAY) {
+        r.state = 'ok';
+        r.queue = (s - c) / MIN; r.work = (f - s) / MIN; r.out = (o - f) / MIN; r.total = (o - c) / MIN;
+        r.nq = netMin(c, s, hol); r.nw = netMin(s, f, hol); r.no = netMin(f, o, hol);
+        r.onTime = r.nq <= LIMIT.queue && r.nw <= LIMIT.work && r.no <= LIMIT.out;
+      }
+    } else if (now - c <= DAY) r.state = 'active';
+    const brk = dayType(p.date, hol) === 'kerja' && BREAK.some(([x, y]) => p.min >= x && p.min < y);
+    const S = SHIFT[dayType(p.date, hol)], m = p.shift === 's2' && p.min < 60 ? p.min + 1440 : p.min;
+    r.inBreak = brk && (p.shift === 's1' || p.shift === 's2');
+    r.lastHour = !!(S && S[p.shift] && m >= S[p.shift][1] - 60);
+    return r;
+  }
+  const mean = (list, k) => (list.length ? list.reduce((a, x) => a + x[k], 0) / list.length : NaN);
+  function stats(rows) {
+    const ok = rows.filter(r => r.state === 'ok');
+    return {
+      total: rows.length, ok: ok.length,
+      incomplete: rows.filter(r => r.state === 'incomplete').length, active: rows.filter(r => r.state === 'active').length,
+      stay: mean(ok, 'total'), queue: mean(ok, 'queue'), work: mean(ok, 'work'), out: mean(ok, 'out'),
+      nq: mean(ok, 'nq'), nw: mean(ok, 'nw'), no: mean(ok, 'no'),
+      onTime: ok.length ? Math.round(100 * ok.filter(r => r.onTime).length / ok.length) : NaN
+    };
+  }
+  /* jam kerja bersih per shift di antara dua tanggal */
+  function workHours(from, to, hol) {
+    const h = { s1: 0, s2: 0 };
+    for (let d = from; d <= to; d = add(d, 1)) { const w = WORK_HOURS[dayType(d, hol)]; if (w) { h.s1 += w.s1; h.s2 += w.s2; } }
+    return h;
+  }
+  /* periode terpilih + periode pembanding */
+  function period(mode, today, month, from, to) {
+    const monthEnd = ym => add(iso(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7), 1)), -1);
+    const prevMonth = ym => iso(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7) - 2, 1)).slice(0, 7);
+    if (mode === 'range') {
+      const n = Math.round((day(to) - day(from)) / DAY) + 1;
+      return { from, to, pFrom: add(from, -n), pTo: add(from, -1) };
+    }
+    const ym = mode === 'this' ? today.slice(0, 7) : mode === 'last' ? prevMonth(today.slice(0, 7)) : month;
+    const running = ym === today.slice(0, 7), pm = prevMonth(ym);
+    const end = running ? today : monthEnd(ym);
+    const pTo = running ? (pm + '-' + today.slice(8) > monthEnd(pm) ? monthEnd(pm) : pm + '-' + today.slice(8)) : monthEnd(pm);
+    return { from: ym + '-01', to: end, pFrom: pm + '-01', pTo };
+  }
+  function hourMatch(r, hours, a, b) {
+    if (hours === 'all') return true;
+    if (hours !== 'custom') return r.shift === hours;
+    const x = +a.slice(0, 2) * 60 + +a.slice(3), y = +b.slice(0, 2) * 60 + +b.slice(3);
+    return x === y ? true : x < y ? r.min >= x && r.min < y : r.min >= x || r.min < y;
+  }
+  return { LIMIT, ms, add, day, dayType, place, netMin, row, stats, workHours, period, hourMatch };
+})();
+/*/SUM-LOGIC*/
+
+/* ----- Summary (semua role) ----- */
+const SumUI = { mode: 'this', month: '', from: '', to: '', hours: 'all', h1: '08:30', h2: '17:00', data: null, key: '', at: 0, loading: false, error: '' };
+const SUM_BULAN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+const sumTgl = d => `${+d.slice(8)} ${SUM_BULAN[+d.slice(5, 7) - 1]} ${d.slice(0, 4)}`;
+const sumMin = v => (isFinite(v) ? `${Math.round(v)} mnt` : '-');
+const sumToday = () => S.data.today || new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
+function sumPeriod() {
+  const t = sumToday();
+  SumUI.month = SumUI.month || t.slice(0, 7); SumUI.from = SumUI.from || t.slice(0, 8) + '01'; SumUI.to = SumUI.to || t;
+  return Sum.period(SumUI.mode, t, SumUI.month, SumUI.from, SumUI.to);
+}
+async function sumLoad(force) {
+  const p = sumPeriod(), key = p.pFrom + '|' + p.to;
+  if (p.from > p.to) { SumUI.error = 'Tanggal "dari" harus sebelum tanggal "sampai".'; SumUI.data = null; sumRender(); return; }
+  if (!force && key === SumUI.key && SumUI.data && Date.now() - SumUI.at < 5 * 60e3) { sumRender(); return; }
+  SumUI.key = key; SumUI.loading = true; SumUI.error = ''; SumUI.data = null; sumRender();
+  try {
+    const data = await api('summary', { from: p.pFrom, to: p.to });
+    if (key !== SumUI.key) return;                     // periode sudah diganti saat menunggu
+    SumUI.data = data; SumUI.at = Date.now();
+  } catch (e) {
+    if (key !== SumUI.key) return;
+    SumUI.error = /tidak dikenal/i.test(e.message) ? 'Server belum mengenal menu Summary. Salin Code.gs yang baru ke Apps Script lalu deploy versi baru.' : e.message;
+  }
+  SumUI.loading = false; sumRender();
+}
+/* arah perubahan selalu ditulis dengan kata, warna hanya penegas */
+function sumDelta(now, before, unit, goodUp) {
+  if (!isFinite(now) || !isFinite(before)) return '<small>Belum ada pembanding</small>';
+  const d = Math.round(now) - Math.round(before);
+  if (!d) return '<small>Sama dengan sebelumnya</small>';
+  const cls = goodUp === null ? '' : (d > 0) === goodUp ? 'good' : 'bad';
+  return `<small class="${cls}">${d > 0 ? 'Naik' : 'Turun'} ${Math.abs(d)}${unit}</small>`;
+}
+function sumBars(items, label, perBaris) {
+  const max = Math.max(1, ...items.map(i => i.n));
+  const size = window.innerWidth < 700 ? perBaris : items.length;       // di HP dipecah beberapa baris supaya tidak perlu digeser
+  const rows = [];
+  for (let k = 0; k < items.length; k += size) rows.push(items.slice(k, k + size));
+  const cols = rows[0].length;
+  return `<div role="img" aria-label="${esc(label + ': ' + (items.filter(i => i.n).map(i => `${i.name} ${i.n} truk`).join(', ') || 'kosong'))}">
+    ${rows.map(r => `<div class="sm-bars" style="--n:${cols}">${r.map(i => `<div class="sm-bar ${i.cls || ''}" title="${esc(i.name)}: ${i.n} truk"><b>${i.n || ''}</b><i style="height:${i.n ? Math.max(3, Math.round(96 * i.n / max)) : 0}px"></i><span>${esc(i.tick)}</span></div>`).join('')}</div>`).join('')}</div>`;
+}
+function sumTrend(rows, p) {
+  const n = Math.round((Sum.day(p.to) - Sum.day(p.from)) / 86400000) + 1;
+  const unit = n <= 31 ? 'hari' : n <= 120 ? 'minggu' : 'bulan';
+  const keyOf = d => unit === 'hari' ? d : unit === 'bulan' ? d.slice(0, 7) : Sum.add(p.from, Math.floor((Sum.day(d) - Sum.day(p.from)) / 86400000 / 7) * 7);
+  const map = new Map();
+  for (let d = p.from; d <= p.to; d = Sum.add(d, 1)) if (!map.has(keyOf(d))) map.set(keyOf(d), 0);
+  rows.forEach(r => map.set(keyOf(r.date), map.get(keyOf(r.date)) + 1));
+  const items = [...map].map(([k, v]) => unit === 'bulan'
+    ? { n: v, name: `${SUM_BULAN[+k.slice(5, 7) - 1]} ${k.slice(0, 4)}`, tick: SUM_BULAN[+k.slice(5, 7) - 1] }
+    : { n: v, name: (unit === 'minggu' ? 'Minggu mulai ' : '') + sumTgl(k), tick: String(+k.slice(8)) });
+  return `<section class="panel"><h3>Truk per ${unit}</h3>${sumBars(items, 'Jumlah truk per ' + unit, 16)}</section>`;
+}
+function sumRender() {
+  const box = $('#smBody'); if (!box) return;
+  const p = sumPeriod();
+  $('#smRange').textContent = p.from <= p.to ? `${sumTgl(p.from)} – ${sumTgl(p.to)}, dibanding ${sumTgl(p.pFrom)} – ${sumTgl(p.pTo)}` : '';
+  if (SumUI.error) { box.innerHTML = `<div class="empty"><b>Summary belum bisa ditampilkan</b><span>${esc(SumUI.error)}</span><button class="btn btn-ghost btn-sm" data-sm="reload">Coba lagi</button></div>`; return; }
+  if (!SumUI.data) { box.innerHTML = '<div class="empty" role="status"><b>Menghitung…</b></div>'; return; }
+  const hol = new Set(SumUI.data.holidays), now = Sum.ms(SumUI.data.serverNow);
+  const all = SumUI.data.tickets.map(t => Sum.row(t, hol, now));
+  const inRange = (r, a, b) => r.date >= a && r.date <= b;
+  const byHour = r => Sum.hourMatch(r, SumUI.hours, SumUI.h1, SumUI.h2);
+  const period = all.filter(r => inRange(r, p.from, p.to)), cur = period.filter(byHour);
+  const a = Sum.stats(cur), b = Sum.stats(all.filter(r => inRange(r, p.pFrom, p.pTo) && byHour(r)));
+  if (!period.length) { box.innerHTML = '<div class="empty"><b>Belum ada ticket pada periode ini</b><span>Pilih bulan atau rentang tanggal lain.</span></div>'; return; }
+
+  const kpi = (label, value, note) => `<div class="kpi"><span>${label}</span><b>${value}</b>${note}</div>`;
+  const stage = (label, v, net, lim) => `<tr><th scope="row">${label}<small>Batas ${lim} mnt</small></th><td><b>${sumMin(v)}</b>${isFinite(net) && Math.round(net) !== Math.round(v) ? `<small>${sumMin(net)} tanpa istirahat</small>` : ''}</td></tr>`;
+
+  const hours = Array.from({ length: 24 }, (_, h) => ({ n: 0, h }));
+  cur.forEach(r => hours[Math.floor(r.min / 60)].n++);
+  hours.forEach(x => { x.name = `Jam ${String(x.h).padStart(2, '0')}:00`; x.tick = String(x.h).padStart(2, '0');
+    x.cls = x.h === 12 || x.h === 18 ? 'brk' : x.h >= 9 && x.h < 17 ? 's1' : x.h >= 17 || x.h < 1 ? 's2' : 'off'; });
+
+  /* perbandingan shift memakai seluruh periode, tidak ikut filter jam */
+  const wh = Sum.workHours(p.from, p.to < sumToday() ? p.to : sumToday(), hol);
+  const groups = [['s1', 'Shift 1'], ['s2', 'Shift 2'], ['luar', 'Di luar shift'], ['lembur', 'Lembur']]
+    .map(([k, label]) => { const list = period.filter(r => r.shift === k); return { k, label, list, st: Sum.stats(list) }; })
+    .filter(g => g.k === 's1' || g.k === 's2' || g.list.length);
+  const cell = (label, fn) => `<tr><th scope="row">${label}</th>${groups.map(g => `<td>${fn(g)}</td>`).join('')}</tr>`;
+
+  const cust = new Map();
+  cur.forEach(r => cust.set(r.customer, (cust.get(r.customer) || 0) + 1));
+  const top = [...cust].sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0])), shown = top.slice(0, 8);
+  const rest = top.slice(8).reduce((s, x) => s + x[1], 0);
+
+  box.innerHTML = `
+    <div class="kpis sm-kpis">
+      ${kpi('Total truk', a.total, sumDelta(a.total, b.total, '', null))}
+      ${kpi('Rata-rata di lokasi', sumMin(a.stay), sumDelta(a.stay, b.stay, ' mnt', false))}
+      ${kpi('Sesuai batas waktu', isFinite(a.onTime) ? a.onTime + '%' : '-', sumDelta(a.onTime, b.onTime, ' poin', true))}
+      ${kpi('Data tidak lengkap', a.incomplete, `<small>Tidak ikut dirata-rata${a.active ? `. ${a.active} masih berjalan` : ''}</small>`)}
+    </div>
+    ${sumTrend(cur, p)}
+    <section class="panel"><h3>Waktu habis di mana</h3><table class="sm-table sm-stage"><tbody>
+      ${stage('Antre sampai mulai', a.queue, a.nq, Sum.LIMIT.queue)}
+      ${stage('Bongkar / muat', a.work, a.nw, Sum.LIMIT.work)}
+      ${stage('Selesai sampai keluar', a.out, a.no, Sum.LIMIT.out)}
+    </tbody></table></section>
+    <section class="panel"><h3>Jam datang truk</h3>${sumBars(hours, 'Jumlah truk datang per jam', 12)}
+      <p class="sm-legend"><span class="s1">Shift 1</span><span class="s2">Shift 2</span><span class="brk">Jam istirahat</span><span class="off">Luar jam shift</span></p>
+      <p class="sm-note">Warna mengikuti jadwal Senin–Jumat.</p></section>
+    <section class="panel"><h3>Perbandingan shift</h3><p class="sm-note">Seluruh jam pada periode ini.</p>
+      <div class="sm-scroll" tabindex="0"><table class="sm-table"><thead><tr><th scope="col"><span class="sm-sr">Ukuran</span></th>${groups.map(g => `<th scope="col">${g.label}</th>`).join('')}</tr></thead><tbody>
+        ${cell('Truk', g => `<b>${g.st.total}</b>`)}
+        ${cell('Truk per jam kerja', g => wh[g.k] ? (g.st.total / wh[g.k]).toFixed(1).replace('.', ',') : '-')}
+        ${cell('Rata-rata antre', g => sumMin(g.st.queue))}
+        ${cell('Rata-rata bongkar', g => sumMin(g.st.work))}
+        ${cell('Sesuai batas', g => isFinite(g.st.onTime) ? g.st.onTime + '%' : '-')}
+        ${cell('Datang saat istirahat', g => g.k === 's1' || g.k === 's2' ? g.list.filter(r => r.inBreak).length : '-')}
+        ${cell('Datang di 1 jam terakhir', g => g.k === 's1' || g.k === 's2' ? g.list.filter(r => r.lastHour).length : '-')}
+      </tbody></table></div></section>
+    <section class="panel"><h3>Customer terbanyak</h3>${shown.length ? `<ol class="sm-rank">${shown.map(([name, n]) => `<li><span>${esc(name)}</span><b>${n} truk</b><i style="width:${Math.round(100 * n / shown[0][1])}%"></i></li>`).join('')}</ol>${rest ? `<p class="sm-note">${top.length - 8} customer lain: ${rest} truk.</p>` : ''}` : '<p class="sm-note">Tidak ada truk pada jam yang dipilih.</p>'}</section>`;
+}
+function sumControls() {
+  document.querySelectorAll('[data-sm="mode"]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === SumUI.mode)));
+  document.querySelectorAll('[data-sm="hours"]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === SumUI.hours)));
+  $('#smMonthBox').hidden = SumUI.mode !== 'month'; $('#smDateBox').hidden = SumUI.mode !== 'range'; $('#smTimeBox').hidden = SumUI.hours !== 'custom';
+}
+VIEWS.summary = {
+  html() {
+    sumPeriod();
+    const chips = (kind, list) => list.map(([v, l]) => `<button type="button" class="sm-chip" data-sm="${kind}" data-v="${v}">${l}</button>`).join('');
+    const field = (label, type, key) => `<label>${label}<input class="inp" type="${type}" data-k="${key}" value="${SumUI[key]}"></label>`;
+    return `<div id="smFilter">
+      <div class="sm-chips" role="group" aria-label="Periode">${chips('mode', [['this', 'Bulan ini'], ['last', 'Bulan lalu'], ['month', 'Pilih bulan'], ['range', 'Rentang tanggal']])}</div>
+      <div class="sm-fields" id="smMonthBox">${field('Bulan', 'month', 'month')}</div>
+      <div class="sm-fields" id="smDateBox">${field('Dari tanggal', 'date', 'from')}${field('Sampai tanggal', 'date', 'to')}</div>
+      <div class="sm-chips" role="group" aria-label="Jam datang">${chips('hours', [['all', 'Semua jam'], ['s1', 'Shift 1'], ['s2', 'Shift 2'], ['luar', 'Di luar shift'], ['lembur', 'Lembur'], ['custom', 'Pilih jam']])}</div>
+      <div class="sm-fields" id="smTimeBox">${field('Dari jam', 'time', 'h1')}${field('Sampai sebelum jam', 'time', 'h2')}</div>
+      <p class="sm-note" id="smRange" role="status"></p></div>
+      <div id="smBody"></div>`;
+  },
+  mount() {
+    sumControls();
+    $('#smFilter').addEventListener('click', e => {
+      const b = e.target.closest('[data-sm]'); if (!b) return;
+      SumUI[b.dataset.sm === 'mode' ? 'mode' : 'hours'] = b.dataset.v; sumControls();
+      if (b.dataset.sm === 'mode') sumLoad(); else sumRender();
+    });
+    $('#smFilter').addEventListener('change', e => {
+      const k = e.target.dataset.k; if (!k || !e.target.value) return;
+      SumUI[k] = e.target.value;
+      if (k === 'h1' || k === 'h2') sumRender(); else sumLoad();
+    });
+    $('#smBody').addEventListener('click', e => { if (e.target.closest('[data-sm="reload"]')) sumLoad(true); });
+    sumLoad(true);
+  },
+  refresh() { if (!SumUI.loading && SumUI.data && Date.now() - SumUI.at > 5 * 60e3) sumLoad(true); }
+};
+
+/* =====================================================================
    LOGIN / SESSION
    ===================================================================== */
 function showLogin(msg) {
@@ -1809,7 +2160,7 @@ function showLogin(msg) {
           <div class="role-c"><span class="ri">${icon(r.icon)}</span><div><b>${r.label}</b><span>${r.desc}</span></div></div></label>`).join('')}
       </fieldset>
       <label class="field"><span>Nama petugas <em>(tercatat di log scan)</em></span><input class="inp" id="lg-name" autocomplete="name" maxlength="40" value="${esc(name)}" placeholder="Nama Anda"></label>
-      <label class="field" id="pinField" hidden><span>PIN</span><input class="inp mono" id="lg-pin" type="password" inputmode="numeric" autocomplete="current-password" maxlength="12"></label>
+      <label class="field" id="pinField" hidden><span id="pinLabel">PIN</span><input class="inp mono" id="lg-pin" type="password" inputmode="numeric" autocomplete="current-password" autocapitalize="off" maxlength="12"></label>
       <div class="err" id="loginErr" role="alert" hidden></div>
       <button class="btn btn-block" id="loginBtn" type="submit">Masuk</button>
     </form></div>`;
@@ -1831,7 +2182,11 @@ function tickClock() {
 function syncPin() {
   const r = ($('input[name=role]:checked') || {}).value;
   const need = r && S.cfg.pinRequired && S.cfg.pinRequired[r];
-  const f = $('#pinField'); if (f) f.hidden = !need;
+  const f = $('#pinField'); if (!f) return;
+  f.hidden = !need;
+  const mgmt = r === 'management', inp = $('#lg-pin');        // Management memakai password, bukan PIN angka
+  $('#pinLabel').textContent = mgmt ? 'Password' : 'PIN';
+  inp.maxLength = mgmt ? 64 : 12; inp.inputMode = mgmt ? 'text' : 'numeric';
 }
 
 async function submitLogin(e) {
@@ -1874,7 +2229,7 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 
 function logout() {
   try { sessionStorage.removeItem('trcm.sess'); } catch (e) { /* abaikan */ }
-  S.pin = ''; S.loaded = false; S.loadErr = ''; S.data = { plans: [], tickets: [], today: '', serverNow: '' }; showLogin();
+  S.pin = ''; SumUI.data = null; SumUI.key = ''; S.loaded = false; S.loadErr = ''; S.data = { plans: [], tickets: [], today: '', serverNow: '' }; showLogin();
 }
 
 function applyTheme(t, save) {
@@ -1907,6 +2262,7 @@ document.addEventListener('click', async e => {
     case 'fix-open': { const t = S.data.tickets.find(x => x.ticketId === b.dataset.id); if (t) fixForm(b.dataset.mode, t); break; }
     case 'fix-back': { const t = S.data.tickets.find(x => x.ticketId === b.dataset.id); if (t) $('#fixBox').outerHTML = fixButtons(t); break; }
     case 'fix-save': fixSave(b); break;
+    case 'comment-save': commentSave(b); break;
     case 'open-plan': openPlanForm(false); break;
     case 'open-manual': openPlanForm(true); break;
     case 'date-prev': S.date = shiftDate(S.date || S.data.today, -1); refresh(); break;
