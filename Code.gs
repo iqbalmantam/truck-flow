@@ -196,6 +196,12 @@ function apiCall(req) {
       return { ok: true, data: summaryData_(payload.from, payload.to) };
     }
 
+    // Menu Komentar: riwayat komentar Management; Checker dan Security hanya membaca
+    if (action === 'comments') {
+      auth_(req, ['management', 'checker', 'security']);
+      return { ok: true, data: komentarData_(payload.from, payload.to) };
+    }
+
     // Cari ticket di seluruh riwayat (dashboard hanya membawa beberapa hari terakhir)
     if (action === 'search') {
       auth_(req);
@@ -1069,6 +1075,20 @@ function summaryData_(from, to) {
       return { createdAt: t.createdAt, startAt: t.startAt, finishAt: t.finishAt, outAt: t.outAt, status: t.status, customer: t.customer };
     });
   return { tickets: rows, holidays: holidays_(), serverNow: nowStr_() };
+}
+
+// Komentar pada from..to (terbaru di atas, maks 200) beserta ticket-nya, termasuk yang sudah keluar / dibatalkan
+function komentarData_(from, to) {
+  const ok = /^\d{4}-\d{2}-\d{2}$/;
+  if (!ok.test(String(from)) || !ok.test(String(to)) || from > to) throw new UserError('Rentang tanggal tidak valid.');
+  const items = readRows_(sheet_(SHEETS.KOMENTAR), HEADERS.Komentar.length).map(function (r) {
+    return { at: cellText_(r.v[0], 'datetime'), ticketId: cellText_(r.v[1]), noPlat: cellText_(r.v[2]),
+      name: cellText_(r.v[3]), text: cellText_(r.v[4]), statusThen: cellText_(r.v[5]) };
+  }).filter(function (c) { const d = c.at.slice(0, 10); return c.ticketId && d >= from && d <= to; }).slice(-200).reverse();
+  const perlu = {};
+  items.forEach(function (c) { perlu[c.ticketId] = true; });
+  const tickets = readRows_(sheet_(SHEETS.TICKET), HEADERS.Tickets.length).map(toTicket_).filter(function (t) { return perlu[t.ticketId]; });
+  return { items: items, tickets: denganKomentar_(tickets) };
 }
 
 // Sheet Hari_Libur: kolom A boleh 2027-01-01 atau 01/01/2027

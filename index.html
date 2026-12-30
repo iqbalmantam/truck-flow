@@ -354,6 +354,14 @@ details.fold[open] summary .chev{transform:rotate(90deg)}
 .col{min-width:0}
 .tk-in{overflow-wrap:anywhere}                      /* nomor PO panjang tanpa spasi tidak boleh melebarkan kartu */
 .coltabs{display:none}
+@media(max-width:399px){.tabs:has(.tab:nth-child(5)) .tab{font-size:11.5px;white-space:nowrap}}   /* Security: 5 menu di HP kecil */
+.nt-list{display:grid;gap:8px;grid-template-columns:minmax(0,1fr);max-width:760px}
+.nt-day{font-family:var(--fd);font-size:20px;margin:8px 0 0}
+.nt{display:grid;gap:6px;width:100%;text-align:left;background:var(--card);color:var(--tx);border:0;border-radius:var(--r-md);padding:12px 14px;cursor:pointer;box-shadow:0 0 0 1px var(--hair);font:inherit;min-width:0}
+.nt:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+.nt-top{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px;color:var(--muted)}
+.nt-text{font-size:16px;line-height:1.4;overflow-wrap:anywhere}
+.nt-cust,.nt-st{font-size:13px;color:var(--muted);line-height:1.4;overflow-wrap:anywhere}
 @media(max-width:899px){.board{gap:14px 0}}
 .col{background:color-mix(in srgb,var(--bg2) 70%,transparent);border-radius:var(--r-lg);padding:10px;box-shadow:0 0 0 1px var(--hair) inset}
 .col h2{display:flex;align-items:center;gap:8px;font-family:var(--fd);font-size:22px;margin:2px 4px 10px;color:var(--cx)}
@@ -874,11 +882,11 @@ const ROLES = {
   admin:    { label: 'Admin',    desc: 'Buat appointment dan pantau plan harian', icon: 'calendar', steps: [1],
               tabs: [['plan', 'Plan', 'calendar'], ['monitor', 'Monitor', 'board'], ['live', 'Gudang', 'warehouse']] },
   security: { label: 'Security', desc: 'Buat ticket dari plan atau manual, lalu Truck Out', icon: 'shield', steps: [2, 5],
-              tabs: [['ticket', 'Ticket', 'ticket'], ['out', 'Truck Out', 'exit'], ['monitor', 'Monitor', 'board'], ['live', 'Gudang', 'warehouse']] },
+              tabs: [['ticket', 'Ticket', 'ticket'], ['out', 'Truck Out', 'exit'], ['monitor', 'Monitor', 'board'], ['live', 'Gudang', 'warehouse'], ['notes', 'Komentar', 'note']] },
   checker:  { label: 'Checker',  desc: 'Scan ticket untuk Start dan Finish Loading', icon: 'scan', steps: [3, 4],
-              tabs: [['scan', 'Scan', 'scan'], ['monitor', 'Monitor', 'board'], ['live', 'Gudang', 'warehouse']] },
+              tabs: [['scan', 'Scan', 'scan'], ['monitor', 'Monitor', 'board'], ['live', 'Gudang', 'warehouse'], ['notes', 'Komentar', 'note']] },
   management: { label: 'Management', desc: 'Pantau proses, beri komentar, lihat Summary', icon: 'chart', steps: [],
-              tabs: [['monitor', 'Monitor', 'board'], ['live', 'Gudang', 'warehouse'], ['summary', 'Summary', 'chart']] }
+              tabs: [['monitor', 'Monitor', 'board'], ['live', 'Gudang', 'warehouse'], ['notes', 'Komentar', 'note'], ['summary', 'Summary', 'chart']] }
 };
 
 // Dock = pasangan pintu (satu slot satu truk), nomor slot 1..17. Harus sama dengan DOCK_MAP di Code.gs.
@@ -1185,6 +1193,12 @@ const Demo = (() => {
     if (!text) fail('Komentar wajib diisi.');
     t.comments = [...(t.comments || []), { at: nowStr(), name: r.name || 'Management', text }];
     save(); return t;
+  };
+  actions.comments = (d, r) => {
+    if (!['management', 'checker', 'security'].includes(r.role)) fail('Role ' + r.role + ' tidak berhak melakukan aksi ini.');
+    const items = db.tickets.flatMap(t => (t.comments || []).map(c => ({ ...c, ticketId: t.ticketId, noPlat: t.noPlat, statusThen: '' })))
+      .filter(c => c.at.slice(0, 10) >= d.from && c.at.slice(0, 10) <= d.to).sort((a, b) => b.at.localeCompare(a.at));
+    return { items, tickets: db.tickets.filter(t => items.some(c => c.ticketId === t.ticketId)) };
   };
   actions.summary = d => ({ tickets: db.tickets.filter(t => t.status !== ST.VOID && String(t.createdAt).slice(0, 10) >= d.from), holidays: db.holidays || [], serverNow: nowStr() });
   return {
@@ -2204,6 +2218,86 @@ VIEWS.summary = {
 };
 
 /* =====================================================================
+   KOMENTAR: riwayat komentar Management
+   ===================================================================== */
+const NoteUI = { mode: 'this', from: '', to: '', q: '', data: null, key: '', at: 0, rev: -1, loading: false, error: '' };
+function notePeriod() {
+  const t = sumToday();
+  if (NoteUI.mode === 'today') return { from: t, to: t };
+  NoteUI.from = NoteUI.from || t.slice(0, 8) + '01'; NoteUI.to = NoteUI.to || t;
+  return Sum.period(NoteUI.mode, t, '', NoteUI.from, NoteUI.to);
+}
+async function noteLoad() {
+  const p = notePeriod(), key = p.from + '|' + p.to;
+  if (p.from > p.to) { NoteUI.key = ''; NoteUI.data = null; NoteUI.error = 'Tanggal "dari" harus sebelum tanggal "sampai".'; noteRender(); return; }
+  if (key !== NoteUI.key) NoteUI.data = null;
+  NoteUI.key = key; NoteUI.rev = S.rev; NoteUI.at = Date.now(); NoteUI.loading = true; NoteUI.error = ''; noteRender();
+  try {
+    const data = await api('comments', { from: p.from, to: p.to });
+    if (key !== NoteUI.key) return;                    // periode sudah diganti saat menunggu
+    NoteUI.data = data;
+  } catch (e) {
+    if (key !== NoteUI.key) return;
+    if (!NoteUI.data) NoteUI.error = /tidak dikenal/i.test(e.message) ? 'Server belum mengenal menu Komentar. Salin Code.gs yang baru ke Apps Script lalu deploy versi baru.' : e.message;
+  }
+  NoteUI.loading = false; noteRender();
+}
+const noteTicket = id => S.data.tickets.find(t => t.ticketId === id) || (NoteUI.data ? NoteUI.data.tickets.find(t => t.ticketId === id) : null);
+function noteRender() {
+  const box = $('#ntBody'); if (!box) return;
+  if (NoteUI.error) { box.innerHTML = `<div class="empty"><b>Komentar belum bisa ditampilkan</b><span>${esc(NoteUI.error)}</span><button class="btn btn-ghost btn-sm" data-nt="reload">Coba lagi</button></div>`; return; }
+  if (!NoteUI.data) { box.innerHTML = '<div class="empty" role="status"><b>Memuat komentar…</b></div>'; return; }
+  const q = NoteUI.q.trim().toLowerCase(), plat = normPlat(q);
+  const list = NoteUI.data.items.filter(c => {
+    if (!q) return true;
+    const t = noteTicket(c.ticketId) || {};
+    return (plat && normPlat(c.noPlat).includes(plat)) || [c.text, c.name, t.customer, t.driver, c.ticketId].join('\n').toLowerCase().includes(q);
+  });
+  if (!list.length) { box.innerHTML = `<div class="empty"><b>${q ? 'Tidak ada komentar yang cocok' : 'Belum ada komentar pada periode ini'}</b><span>${q ? 'Coba nomor plat atau kata lain.' : 'Komentar ditulis Management dari Detail ticket di Monitor.'}</span></div>`; return; }
+  const today = sumToday();
+  let hari = '';
+  box.innerHTML = `<p class="sm-note" role="status">${list.length} komentar</p><div class="nt-list">` + list.map(c => {
+    const d = c.at.slice(0, 10), t = noteTicket(c.ticketId);
+    const judul = d === hari ? '' : `<h3 class="nt-day">${d === today ? 'Hari ini' : sumTgl(d)}</h3>`;
+    hari = d;
+    return `${judul}<button type="button" class="nt" data-note="${esc(c.ticketId)}">
+      <span class="nt-top">${plate(c.noPlat)}<span>${esc(c.at.slice(11, 16))} · ${esc(c.name)}</span></span>
+      <span class="nt-text">${esc(c.text)}</span>
+      ${t && t.customer ? `<span class="nt-cust">${esc(t.customer)}</span>` : ''}
+      <span class="nt-st">${c.statusThen ? `Saat dikomentari: ${esc(c.statusThen)}. ` : ''}Sekarang: ${t ? badge(t.status) : 'tidak ditemukan'}</span></button>`;
+  }).join('') + '</div>';
+}
+VIEWS.notes = {
+  html: () => `<div class="sm-filter" id="ntFilter">
+      <div class="sm-chips" role="group" aria-label="Periode komentar">${[['today', 'Hari ini'], ['this', 'Bulan ini'], ['last', 'Bulan lalu'], ['range', 'Rentang tanggal']]
+        .map(([v, l]) => `<button type="button" class="sm-chip" data-nt="mode" data-v="${v}" aria-pressed="${v === NoteUI.mode}">${l}</button>`).join('')}</div>
+      <div class="sm-fields" id="ntRange" ${NoteUI.mode === 'range' ? '' : 'hidden'}>
+        <label>Dari tanggal<input class="inp" type="date" data-k="from" value="${NoteUI.from}"></label><label>Sampai tanggal<input class="inp" type="date" data-k="to" value="${NoteUI.to}"></label></div>
+      <div class="search">${icon('search')}<input class="inp" id="ntFind" type="search" placeholder="Cari plat, customer, isi komentar" aria-label="Cari komentar" autocomplete="off" value="${esc(NoteUI.q)}"></div></div>
+    <div id="ntBody"></div>`,
+  mount() {
+    $('#ntFilter').addEventListener('click', e => {
+      const b = e.target.closest('[data-nt="mode"]'); if (!b) return;
+      NoteUI.mode = b.dataset.v;
+      document.querySelectorAll('[data-nt="mode"]').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+      const p = notePeriod();
+      $('#ntRange').hidden = NoteUI.mode !== 'range';
+      if (p) noteLoad();
+    });
+    $('#ntFilter').addEventListener('change', e => { const k = e.target.dataset.k; if (k && e.target.value) { NoteUI[k] = e.target.value; noteLoad(); } });
+    $('#ntFind').addEventListener('input', e => { NoteUI.q = e.target.value; noteRender(); });
+    $('#ntBody').addEventListener('click', e => {
+      if (e.target.closest('[data-nt="reload"]')) return noteLoad();
+      const b = e.target.closest('[data-note]'); if (!b) return;
+      const t = noteTicket(b.dataset.note); if (t) openTicket(t, false); else toast('Ticket tidak ditemukan.');
+    });
+    NoteUI.key = '';
+    if (S.loaded) noteLoad(); else noteRender();
+  },
+  refresh() { if (!NoteUI.key || NoteUI.rev !== S.rev || (!NoteUI.loading && Date.now() - NoteUI.at > 60e3)) noteLoad(); }
+};
+
+/* =====================================================================
    LOGIN / SESSION
    ===================================================================== */
 function showLogin(msg) {
@@ -2301,7 +2395,7 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 
 function logout() {
   try { sessionStorage.removeItem('trcm.sess'); } catch (e) { /* abaikan */ }
-  S.pin = ''; SumUI.data = null; SumUI.key = ''; SumUI.cache = {}; SumUI.jalan = {}; SumUI.awal = false; S.loaded = false; S.loadErr = ''; S.data = { plans: [], tickets: [], today: '', serverNow: '' }; showLogin();
+  S.pin = ''; SumUI.data = null; SumUI.key = ''; SumUI.cache = {}; SumUI.jalan = {}; SumUI.awal = false; NoteUI.data = null; NoteUI.key = ''; NoteUI.q = ''; S.loaded = false; S.loadErr = ''; S.data = { plans: [], tickets: [], today: '', serverNow: '' }; showLogin();
 }
 
 function applyTheme(t, save) {
