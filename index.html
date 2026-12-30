@@ -1904,6 +1904,11 @@ VIEWS.monitor = {
 const Sum = (() => {
   const DAY = 86400000, MIN = 60000;
   const LIMIT = { queue: 60, work: 60, out: 20 };        // menit; sama dengan batas merah di Gudang Live
+  /* isi sel Sheet tidak selalu rapi (mis. "8:05" atau "08.05"): samakan dulu formatnya */
+  const rapi = s => {
+    const m = /^\s*(\d{4}-\d\d-\d\d)[ T]+(\d{1,2})[:.](\d\d)(?:[:.](\d\d))?/.exec(String(s || ''));
+    return m && +m[2] < 24 && +m[3] < 60 ? `${m[1]} ${m[2].padStart(2, '0')}:${m[3]}:${m[4] || '00'}` : String(s || '');
+  };
   const ms = s => (s ? Date.parse(String(s).replace(' ', 'T') + 'Z') : NaN);   // jam dinding, tanpa zona
   const iso = t => new Date(t).toISOString().slice(0, 10);
   const day = d => Date.parse(d + 'T00:00:00Z');
@@ -1915,7 +1920,8 @@ const Sum = (() => {
 
   /* tanggal kerja + kelompok shift dari jam datang (ticket dibuat) */
   function place(createdAt, hol) {
-    const d = String(createdAt).slice(0, 10), m = +String(createdAt).slice(11, 13) * 60 + +String(createdAt).slice(14, 16);
+    const c = rapi(createdAt), d = c.slice(0, 10);
+    const m = /^.{10} \d\d:\d\d/.test(c) ? +c.slice(11, 13) * 60 + +c.slice(14, 16) : NaN;   // jam tak terbaca
     if (m < 60 && dayType(add(d, -1), hol) === 'kerja') return { date: add(d, -1), shift: 's2', min: m };   // ekor Shift 2 kemarin
     const type = dayType(d, hol);
     if (type === 'libur') return { date: d, shift: 'lembur', min: m };
@@ -1933,7 +1939,8 @@ const Sum = (() => {
     return (b - a - cut) / MIN;
   }
   function row(t, hol, now) {
-    const c = ms(t.createdAt), s = ms(t.startAt), f = ms(t.finishAt), o = ms(t.outAt), p = place(t.createdAt, hol);
+    const jam = v => (/\d:\d\d/.test(rapi(v)) ? ms(rapi(v)) : NaN);      // tanpa jam = data tidak lengkap
+    const c = jam(t.createdAt), s = jam(t.startAt), f = jam(t.finishAt), o = jam(t.outAt), p = place(t.createdAt, hol);
     const r = { ...p, customer: String(t.customer || '').trim() || 'Tanpa customer', state: 'incomplete' };
     if (t.status === ST.OUT) {
       if (s >= c && f >= s && o >= f && o - c <= DAY) {
@@ -2082,7 +2089,8 @@ function sumDraw(box) {
   const stage = (label, v, net, lim) => `<tr><th scope="row">${label}<small>Batas ${lim} mnt</small></th><td><b>${sumMin(v)}</b>${isFinite(net) && Math.round(net) !== Math.round(v) ? `<small>${sumMin(net)} tanpa istirahat</small>` : ''}</td></tr>`;
 
   const hours = Array.from({ length: 24 }, (_, h) => ({ n: 0, h }));
-  cur.forEach(r => hours[Math.floor(r.min / 60)].n++);
+  cur.forEach(r => { const h = hours[Math.floor(r.min / 60)]; if (h) h.n++; });
+  const tanpaJam = cur.filter(r => !hours[Math.floor(r.min / 60)]).length;
   hours.forEach(x => { x.name = `Jam ${String(x.h).padStart(2, '0')}:00`; x.tick = String(x.h).padStart(2, '0');
     x.cls = x.h === 12 || x.h === 18 ? 'brk' : x.h >= 9 && x.h < 17 ? 's1' : x.h >= 17 || x.h < 1 ? 's2' : 'off'; });
 
@@ -2113,7 +2121,7 @@ function sumDraw(box) {
     </tbody></table></section>
     <section class="panel"><h3>Jam datang truk</h3>${sumBars(hours, 'Jumlah truk datang per jam', 12)}
       <p class="sm-legend"><span class="s1">Shift 1</span><span class="s2">Shift 2</span><span class="brk">Jam istirahat</span><span class="off">Luar jam shift</span></p>
-      <p class="sm-note">Warna mengikuti jadwal Senin–Jumat.</p></section>
+      <p class="sm-note">Warna mengikuti jadwal Senin–Jumat.${tanpaJam ? ` ${tanpaJam} ticket tidak masuk grafik ini karena jam datangnya tidak terbaca di Sheet.` : ''}</p></section>
     <section class="panel"><h3>Perbandingan shift</h3><p class="sm-note">Seluruh jam pada periode ini.</p>
       <div class="sm-scroll" tabindex="0"><table class="sm-table"><thead><tr><th scope="col"><span class="sm-sr">Ukuran</span></th>${groups.map(g => `<th scope="col">${g.label}</th>`).join('')}</tr></thead><tbody>
         ${cell('Truk', g => `<b>${g.st.total}</b>`)}
