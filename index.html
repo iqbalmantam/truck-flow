@@ -349,8 +349,12 @@ details.fold[open] summary .chev{transform:rotate(90deg)}
 .kpi{background:var(--card);border-radius:var(--r-md);padding:11px 13px;box-shadow:var(--sh1),0 0 0 1px var(--hair)}
 .kpi b{display:block;font-family:var(--fd);font-size:28px;line-height:1.1}
 .kpi span{font-size:12px;color:var(--muted);line-height:1.2;display:block}
-.board{display:grid;gap:14px}
-@media(min-width:900px){.board{grid-template-columns:repeat(4,1fr);align-items:start}}
+.board{display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:900px){.board{grid-template-columns:repeat(4,minmax(0,1fr));align-items:start}}
+.col{min-width:0}
+.tk-in{overflow-wrap:anywhere}                      /* nomor PO panjang tanpa spasi tidak boleh melebarkan kartu */
+.coltabs{display:none}
+@media(max-width:899px){.board{gap:14px 0}}
 .col{background:color-mix(in srgb,var(--bg2) 70%,transparent);border-radius:var(--r-lg);padding:10px;box-shadow:0 0 0 1px var(--hair) inset}
 .col h2{display:flex;align-items:center;gap:8px;font-family:var(--fd);font-size:22px;margin:2px 4px 10px;color:var(--cx)}
 .col h2 .n{margin-left:auto;background:var(--c);color:#fff;border-radius:99px;min-width:30px;text-align:center;font-size:17px;padding:0 9px}
@@ -592,6 +596,21 @@ body{background:var(--bg)}
   .c-meta{font-size:14px;gap:0 14px}
 }
 @media(max-width:599px){.lane{display:none}}
+
+/* ---------- Monitor di HP/tablet tegak: pilih satu status, tidak perlu gulir panjang ---------- */
+@media(max-width:899px){
+  .coltabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;position:sticky;top:var(--top-h,0px);z-index:20;background:var(--bg);padding:8px 0;margin-bottom:-6px}
+  .coltabs button{min-height:56px;border:0;border-radius:12px;background:var(--card);box-shadow:0 0 0 1px var(--hair);color:var(--tx);font:600 13px/1.2 var(--fb, inherit);cursor:pointer}
+  .coltabs b{display:block;font-family:var(--fd);font-size:24px;line-height:1.1;color:var(--cx)}
+  .coltabs button[aria-pressed="true"]{box-shadow:0 0 0 2px var(--c);background:color-mix(in srgb,var(--c) 12%,var(--card))}
+  .coltabs button:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+  .board .col:not(.on){display:none}
+  .board .col.on h2{display:none}
+  .board .col.on{padding:8px}
+  .board .tk-in{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}   /* lengkapnya ada di Detail ticket */
+  .kpis .kpi{padding:9px 10px}
+  .kpis .kpi b{font-size:22px;white-space:nowrap}
+}
 
 /* ---------- tab Gudang: satu layar penuh tanpa gulir ---------- */
 body.live-mode{display:flex;flex-direction:column;height:100dvh;min-height:600px;padding-bottom:calc(86px + env(safe-area-inset-bottom))}
@@ -1872,7 +1891,10 @@ function renderFound() {
 VIEWS.monitor = {
   html: () => `<div class="search find">${icon('search')}<input class="inp" id="findBox" type="search" placeholder="Cari plat, PO/DO, ticket" aria-label="Cari status ticket" autocomplete="off" enterkeyhint="search"></div>
     <div id="found" hidden></div><div class="kpis" id="kpis"></div><div class="board" id="board"></div>`,
-  mount() { findInput(''); $('#findBox').addEventListener('input', e => findInput(e.target.value)); },
+  mount() {
+    findInput(''); $('#findBox').addEventListener('input', e => findInput(e.target.value));
+    $('#board').addEventListener('click', e => { const b = e.target.closest('[data-col]'); if (b) { S.col = +b.dataset.col; refresh(); } });
+  },
   refresh() {
     const finding = !!Find.q;
     $('#found').hidden = !finding; $('#kpis').hidden = finding; $('#board').hidden = finding;
@@ -1886,11 +1908,21 @@ VIEWS.monitor = {
        <div class="kpi"><b>${avg(t => parseTs(t.finishAt) - parseTs(t.startAt))}</b><span>Rata-rata bongkar</span></div>
        <div class="kpi"><b>${todayT.length}</b><span>Ticket hari ini</span></div>`;
     const cols = [[ST.WAIT, 'green', 'Waiting Bongkar'], [ST.LOADING, 'orange', 'Sedang Bongkar'], [ST.DONE, 'teal', 'Selesai Bongkar'], [ST.OUT, 'purple', 'Truck Keluar']];
-    $('#board').innerHTML = cols.map(([st, c, label]) => {
-      let L = T.filter(t => t.status === st);
-      if (st === ST.OUT) L = L.filter(t => String(t.outAt).slice(0, 10) === today).sort((a, b) => b.outAt.localeCompare(a.outAt));
-      else L.sort((a, b) => parseTs(a.updatedAt) - parseTs(b.updatedAt));
-      return `<section class="col c-${c}" aria-label="${label}"><h2>${icon(STATUS[st].i)}${label}<span class="n">${L.length}</span></h2>
+    const lists = cols.map(([st]) => {
+      const L = T.filter(t => t.status === st);
+      if (st === ST.OUT) return L.filter(t => String(t.outAt).slice(0, 10) === today).sort((a, b) => b.outAt.localeCompare(a.outAt));
+      return L.sort((a, b) => parseTs(a.updatedAt) - parseTs(b.updatedAt));
+    });
+    // di HP: kolom pilihan pengguna, atau yang pertama berisi truk
+    const on = S.col != null ? S.col : Math.max(0, lists.findIndex(L => L.length));
+    const pendek = ['Antre', 'Proses', 'Selesai', 'Keluar'];
+    const tabsKolom = `<div class="coltabs" role="group" aria-label="Status truk">${cols.map(([, c, label], i) =>
+      `<button type="button" class="c-${c}" data-col="${i}" aria-pressed="${i === on}" aria-label="${label}: ${lists[i].length} truk"><b>${lists[i].length}</b>${pendek[i]}</button>`).join('')}</div>`;
+    const kepala = $('.top');                              // tombol status menempel di bawah header, bukan tertutup
+    $('#board').style.setProperty('--top-h', (getComputedStyle(kepala).position === 'sticky' ? kepala.offsetHeight : 0) + 'px');
+    $('#board').innerHTML = tabsKolom + cols.map(([st, c, label], i) => {
+      const L = lists[i];
+      return `<section class="col c-${c}${i === on ? ' on' : ''}" aria-label="${label}"><h2>${icon(STATUS[st].i)}${label}<span class="n">${L.length}</span></h2>
         ${L.length ? L.map(ticketCard).join('') : `<div class="none"><b>${{ [ST.WAIT]: 'Belum ada truk menunggu', [ST.LOADING]: 'Belum ada truk sedang bongkar', [ST.DONE]: 'Belum ada truk selesai bongkar', [ST.OUT]: 'Belum ada truk keluar hari ini' }[st]}</b></div>`}</section>`;
     }).join('');
     T.forEach(t => Seen.set(t.ticketId, t.status)); seenReady = true;
