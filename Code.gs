@@ -276,10 +276,10 @@ function cekPasswordManagement_(diketik) {
 // Dijalankan dari menu Sheet: TRCM > Atur password Management
 function aturPasswordManagement() {
   const ui = SpreadsheetApp.getUi();
-  const jawab = ui.prompt('Password Management', 'Ketik password baru (minimal 8 karakter):', ui.ButtonSet.OK_CANCEL);
+  const jawab = ui.prompt('Password Management', 'Ketik password baru (4 angka):', ui.ButtonSet.OK_CANCEL);
   if (jawab.getSelectedButton() !== ui.Button.OK) return;
   const baru = jawab.getResponseText().trim();
-  if (baru.length < 8 || baru.length > 64) { ui.alert('Password harus 8 sampai 64 karakter. Tidak ada yang diubah.'); return; }
+  if (!/^\d{4}$/.test(baru)) { ui.alert('Password harus 4 angka. Tidak ada yang diubah.'); return; }
   PropertiesService.getScriptProperties().setProperty(MGMT_KEY, baru);
   CacheService.getScriptCache().remove('mgmtGagal');
   ui.alert('Password Management tersimpan.');

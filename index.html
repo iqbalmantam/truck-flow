@@ -2186,7 +2186,7 @@ function syncPin() {
   f.hidden = !need;
   const mgmt = r === 'management', inp = $('#lg-pin');        // Management memakai password, bukan PIN angka
   $('#pinLabel').textContent = mgmt ? 'Password' : 'PIN';
-  inp.maxLength = mgmt ? 64 : 12; inp.inputMode = mgmt ? 'text' : 'numeric';
+  inp.maxLength = mgmt ? 4 : 12;                          // password Management: 4 angka
 }
 
 async function submitLogin(e) {
