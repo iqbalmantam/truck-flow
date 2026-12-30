@@ -1250,6 +1250,7 @@ function applyData(d) {
   S.synced = clock(d.serverNow);
   if (!S.date) S.date = d.today;
   setOnline(true); refresh();
+  if (S.role === 'management' && !SumUI.awal) { SumUI.awal = true; sumLoad(); }   // siapkan Summary sebelum dibuka
 }
 
 /* Data terakhir disimpan di perangkat supaya daftar langsung tampil; server tetap memeriksa setiap scan */
@@ -1990,7 +1991,7 @@ const Sum = (() => {
 /*/SUM-LOGIC*/
 
 /* ----- Summary (semua role) ----- */
-const SumUI = { mode: 'this', month: '', from: '', to: '', hours: 'all', h1: '08:30', h2: '17:00', data: null, key: '', at: 0, loading: false, error: '' };
+const SumUI = { mode: 'this', month: '', from: '', to: '', hours: 'all', h1: '08:30', h2: '17:00', data: null, key: '', at: 0, error: '', cache: {}, jalan: {}, awal: false };
 const SUM_BULAN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 const sumTgl = d => `${+d.slice(8)} ${SUM_BULAN[+d.slice(5, 7) - 1]} ${d.slice(0, 4)}`;
 const sumMin = v => (isFinite(v) ? `${Math.round(v)} mnt` : '-');
@@ -2000,20 +2001,32 @@ function sumPeriod() {
   SumUI.month = SumUI.month || t.slice(0, 7); SumUI.from = SumUI.from || t.slice(0, 8) + '01'; SumUI.to = SumUI.to || t;
   return Sum.period(SumUI.mode, t, SumUI.month, SumUI.from, SumUI.to);
 }
+/* satu permintaan per periode; hasilnya disimpan supaya menu ini tampil seketika saat dibuka lagi */
+function sumFetch(key, p) {
+  if (!SumUI.jalan[key]) {
+    let t; const cache = SumUI.cache;
+    const batas = new Promise((_, no) => { t = setTimeout(() => no(new Error('Server terlalu lama menjawab.')), 45000); });
+    SumUI.jalan[key] = Promise.race([api('summary', { from: p.pFrom, to: p.to }), batas])
+      .then(data => { cache[key] = { data, at: Date.now() }; return data; })
+      .finally(() => { clearTimeout(t); delete SumUI.jalan[key]; });
+  }
+  return SumUI.jalan[key];
+}
 async function sumLoad(force) {
   const p = sumPeriod(), key = p.pFrom + '|' + p.to;
-  if (p.from > p.to) { SumUI.error = 'Tanggal "dari" harus sebelum tanggal "sampai".'; SumUI.data = null; sumRender(); return; }
-  if (!force && key === SumUI.key && SumUI.data && Date.now() - SumUI.at < 5 * 60e3) { sumRender(); return; }
-  SumUI.key = key; SumUI.loading = true; SumUI.error = ''; SumUI.data = null; sumRender();
+  if (p.from > p.to) { SumUI.key = ''; SumUI.error = 'Tanggal "dari" harus sebelum tanggal "sampai".'; SumUI.data = null; sumRender(); return; }
+  const c = SumUI.cache[key];
+  SumUI.key = key; SumUI.error = ''; SumUI.data = c ? c.data : null; SumUI.at = c ? c.at : 0; sumRender();
+  if (c && !force && Date.now() - c.at < 5 * 60e3) return;
   try {
-    const data = await api('summary', { from: p.pFrom, to: p.to });
+    const data = await sumFetch(key, p);
     if (key !== SumUI.key) return;                     // periode sudah diganti saat menunggu
     SumUI.data = data; SumUI.at = Date.now();
   } catch (e) {
-    if (key !== SumUI.key) return;
+    if (key !== SumUI.key || SumUI.data) return;       // angka lama tetap ditampilkan
     SumUI.error = /tidak dikenal/i.test(e.message) ? 'Server belum mengenal menu Summary. Salin Code.gs yang baru ke Apps Script lalu deploy versi baru.' : e.message;
   }
-  SumUI.loading = false; sumRender();
+  sumRender();
 }
 /* arah perubahan selalu ditulis dengan kata, warna hanya penegas */
 function sumDelta(now, before, unit, goodUp) {
@@ -2046,6 +2059,13 @@ function sumTrend(rows, p) {
 }
 function sumRender() {
   const box = $('#smBody'); if (!box) return;
+  try { sumDraw(box); }
+  catch (e) {                                          // jangan diam di "Menghitung…"
+    console.error(e);
+    box.innerHTML = `<div class="empty"><b>Summary belum bisa ditampilkan</b><span>${esc(e.message)}</span><button class="btn btn-ghost btn-sm" data-sm="reload">Coba lagi</button></div>`;
+  }
+}
+function sumDraw(box) {
   const p = sumPeriod();
   $('#smRange').textContent = p.from <= p.to ? `${sumTgl(p.from)} – ${sumTgl(p.to)}, dibanding ${sumTgl(p.pFrom)} – ${sumTgl(p.pTo)}` : '';
   if (SumUI.error) { box.innerHTML = `<div class="empty"><b>Summary belum bisa ditampilkan</b><span>${esc(SumUI.error)}</span><button class="btn btn-ghost btn-sm" data-sm="reload">Coba lagi</button></div>`; return; }
@@ -2140,7 +2160,7 @@ VIEWS.summary = {
     $('#smBody').addEventListener('click', e => { if (e.target.closest('[data-sm="reload"]')) sumLoad(true); });
     sumLoad(true);
   },
-  refresh() { if (!SumUI.loading && SumUI.data && Date.now() - SumUI.at > 5 * 60e3) sumLoad(true); }
+  refresh() { if (SumUI.data && !SumUI.jalan[SumUI.key] && Date.now() - SumUI.at > 5 * 60e3) sumLoad(true); }
 };
 
 /* =====================================================================
@@ -2241,7 +2261,7 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 
 function logout() {
   try { sessionStorage.removeItem('trcm.sess'); } catch (e) { /* abaikan */ }
-  S.pin = ''; SumUI.data = null; SumUI.key = ''; S.loaded = false; S.loadErr = ''; S.data = { plans: [], tickets: [], today: '', serverNow: '' }; showLogin();
+  S.pin = ''; SumUI.data = null; SumUI.key = ''; SumUI.cache = {}; SumUI.jalan = {}; SumUI.awal = false; S.loaded = false; S.loadErr = ''; S.data = { plans: [], tickets: [], today: '', serverNow: '' }; showLogin();
 }
 
 function applyTheme(t, save) {
