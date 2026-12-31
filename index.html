@@ -360,6 +360,15 @@ details.fold[open] summary .chev{transform:rotate(90deg)}
 .kpi-btn small{display:block}
 .kpi-btn em{display:block;margin-top:4px;font-style:normal;font-size:13px;font-weight:600;color:var(--blue);text-decoration:underline}
 .kpi-btn:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+.rc{margin-bottom:8px}
+.rc>summary{display:flex;align-items:center;gap:10px;min-height:48px;padding:8px 14px;border-radius:var(--r-md);background:var(--card);box-shadow:0 0 0 1px var(--line) inset;font-weight:600;font-size:14px;line-height:1.35;cursor:pointer;list-style:none}
+.rc>summary::-webkit-details-marker{display:none}
+.rc>summary::before{content:"";flex:none;width:7px;height:7px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(-45deg)}
+.rc[open]>summary::before{transform:rotate(45deg)}
+.rc>summary span{flex:1;min-width:0}
+.rc>summary b{font-family:var(--fd);font-size:24px}
+.rc>summary:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+.rc>.nt-list{margin:8px 0 4px}
 .rail-cap{margin:0 0 4px;text-align:center;font-size:12px;font-weight:600;color:var(--muted)}
 @media(max-width:599px){.rail.periode .cnt{font-size:22px}}   /* total sebulan bisa 3-4 angka */
 @media(max-width:399px){.tabs:has(.tab:nth-child(5)) .tab{font-size:11.5px;white-space:nowrap}}   /* Security: 5 menu di HP kecil */
@@ -2242,11 +2251,16 @@ function sumCustomerList(rows) {
 function sumRincian() {
   const baris = r => `<button type="button" class="nt" data-rinci="${esc(r.id)}" ${r.id ? '' : 'disabled'}>
     <span class="nt-top">${plate(r.plat || '-')}<span>${esc(r.at.slice(0, 16))}</span></span>
-    <span class="nt-text">${esc(r.state === 'active' ? `Status: ${r.status}` : r.why)}</span>
+    ${r.state === 'active' ? `<span class="nt-text">${esc(`Status: ${r.status}`)}</span>` : ''}
     <span class="nt-cust">${esc([r.customer, r.driver].filter(Boolean).join(', '))}</span><span class="nt-st">${esc(r.id)}</span></button>`;
-  const grup = (judul, ket, list) => (list.length ? `<h3 class="nt-day">${judul} (${list.length})</h3><p class="sm-note">${ket}</p><div class="nt-list">${list.map(baris).join('')}</div>` : '');
-  $('#rinciBody').innerHTML = grup('Tidak lengkap', 'Tidak ikut dirata-rata.', SumUI.rinci.filter(r => r.state === 'incomplete'))
-    + grup('Masih berjalan', 'Ikut dihitung setelah Truck Out.', SumUI.rinci.filter(r => r.state === 'active'));
+  /* satu lipatan per alasan, yang terbanyak di atas dan sudah terbuka */
+  const lipat = (judul, list, buka) => `<details class="rc" ${buka ? 'open' : ''}><summary><span>${esc(judul)}</span><b>${list.length}</b></summary><div class="nt-list">${list.map(baris).join('')}</div></details>`;
+  const alasan = new Map();
+  SumUI.rinci.filter(r => r.state === 'incomplete').forEach(r => { if (!alasan.has(r.why)) alasan.set(r.why, []); alasan.get(r.why).push(r); });
+  const urut = [...alasan].sort((x, y) => y[1].length - x[1].length || x[0].localeCompare(y[0]));
+  const jalan = SumUI.rinci.filter(r => r.state === 'active'), total = urut.reduce((n, x) => n + x[1].length, 0);
+  $('#rinciBody').innerHTML = (total ? `<h3 class="nt-day">Tidak lengkap (${total})</h3><p class="sm-note">Dikelompokkan per alasan. Tidak ikut dirata-rata.</p>${urut.map(([why, list], i) => lipat(why, list, i === 0)).join('')}` : '')
+    + (jalan.length ? `<h3 class="nt-day">Masih berjalan (${jalan.length})</h3><p class="sm-note">Ikut dihitung setelah Truck Out.</p>${lipat('Belum Truck Out, kurang dari 24 jam', jalan, !total)}` : '');
   const dlg = $('#dlgRinci'); if (!dlg.open) dlg.showModal(); $('#rinciBody').scrollTop = 0;
 }
 async function sumBukaTicket(btn) {
