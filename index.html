@@ -701,6 +701,7 @@ html.live-full .livewrap{position:fixed;top:env(safe-area-inset-top);right:env(s
 .sm-fields .inp{display:block;margin-top:4px}
 .sm-note{font-size:13px;color:var(--muted);line-height:1.35;margin:0 0 10px}
 .sm-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+.sm-kpis>:last-child{grid-column:1/-1}
 .sm-kpis b{font-size:36px}
 .sm-kpis small{display:block;font-size:12px;line-height:1.25;color:var(--muted)}
 .sm-kpis small.good{color:var(--green-x)} .sm-kpis small.bad{color:var(--red-x)}
@@ -732,7 +733,8 @@ html.live-full .livewrap{position:fixed;top:env(safe-area-inset-top);right:env(s
 .sm-rank i{grid-column:1/-1;height:6px;border-radius:3px;background:var(--blue)}
 .sm-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 @media(min-width:900px){
-  .sm-kpis{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .sm-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .sm-kpis>:last-child{grid-column:auto}
   #smBody{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:16px;align-items:start}
   #smBody>.sm-kpis,#smBody>.empty,#smBody>.panel:first-of-type{grid-column:1/-1}
 }
@@ -2036,7 +2038,6 @@ const Sum = (() => {
         r.state = 'ok';
         r.queue = (s - c) / MIN; r.work = (f - s) / MIN; r.out = (o - f) / MIN; r.total = (o - c) / MIN;
         r.nq = netMin(c, s, hol); r.nw = netMin(s, f, hol); r.no = netMin(f, o, hol);
-        r.onTime = r.nq <= LIMIT.queue && r.nw <= LIMIT.work && r.no <= LIMIT.out;
       }
     } else if (now - c <= DAY) r.state = 'active';
     Object.assign(r, { id: t.ticketId || '', plat: t.noPlat || '', driver: t.driver || '', status: t.status, at: String(t.createdAt || '') });
@@ -2054,8 +2055,7 @@ const Sum = (() => {
       total: rows.length, ok: ok.length,
       incomplete: rows.filter(r => r.state === 'incomplete').length, active: rows.filter(r => r.state === 'active').length,
       stay: mean(ok, 'total'), queue: mean(ok, 'queue'), work: mean(ok, 'work'), out: mean(ok, 'out'),
-      nq: mean(ok, 'nq'), nw: mean(ok, 'nw'), no: mean(ok, 'no'),
-      onTime: ok.length ? Math.round(100 * ok.filter(r => r.onTime).length / ok.length) : NaN
+      nq: mean(ok, 'nq'), nw: mean(ok, 'nw'), no: mean(ok, 'no')
     };
   }
   /* jam kerja bersih per shift di antara dua tanggal */
@@ -2216,7 +2216,6 @@ function sumDraw(box) {
     <div class="kpis sm-kpis">
       ${kpi('Total truk', a.total, sumDelta(a.total, b.total, '', null))}
       ${kpi('Rata-rata di lokasi', sumMin(a.stay), sumDelta(a.stay, b.stay, ' mnt', false))}
-      ${kpi('Sesuai batas waktu', isFinite(a.onTime) ? a.onTime + '%' : '-', sumDelta(a.onTime, b.onTime, ' poin', true))}
       ${a.incomplete || a.active
         ? `<button type="button" class="kpi kpi-btn" data-sm="rincian" aria-haspopup="dialog"><span>Data tidak lengkap</span><b>${a.incomplete}</b><small>Tidak ikut dirata-rata${a.active ? `. ${a.active} masih berjalan` : ''}</small><em>Lihat rincian</em></button>`
         : kpi('Data tidak lengkap', 0, '<small>Semua ticket lengkap</small>')}
@@ -2231,8 +2230,8 @@ function sumDraw(box) {
     <section class="panel"><h3>Jam datang truk</h3>${sumBars(hours, 'Jumlah truk datang per jam', 12)}
       <p class="sm-legend"><span class="s1">Shift 1</span><span class="s2">Shift 2</span><span class="s3">Shift 3</span><span class="brk">Jam istirahat</span></p>
       <p class="sm-note">Warna mengikuti jadwal Senin–Jumat.${tanpaJam ? ` ${tanpaJam} ticket tidak masuk grafik ini karena jam datangnya tidak terbaca di Sheet.` : ''}</p></section>
-    <section class="panel"><h3>Jenis truk</h3>${jenis.length ? `<div class="sm-scroll" tabindex="0"><table class="sm-table"><thead><tr><th scope="col">Jenis</th><th scope="col">Truk</th><th scope="col">Antre (mnt)</th><th scope="col">Bongkar (mnt)</th><th scope="col">Sesuai batas</th></tr></thead><tbody>
-      ${jenis.map(([name, list]) => { const st = Sum.stats(list); return `<tr><th scope="row">${esc(name)}</th><td><b>${list.length}</b></td><td>${menit(st.queue)}</td><td>${menit(st.work)}</td><td>${isFinite(st.onTime) ? st.onTime + '%' : '-'}</td></tr>`; }).join('')}
+    <section class="panel"><h3>Jenis truk</h3>${jenis.length ? `<div class="sm-scroll" tabindex="0"><table class="sm-table"><thead><tr><th scope="col">Jenis</th><th scope="col">Truk</th><th scope="col">Antre (mnt)</th><th scope="col">Bongkar (mnt)</th><th scope="col">Di lokasi (mnt)</th></tr></thead><tbody>
+      ${jenis.map(([name, list]) => { const st = Sum.stats(list); return `<tr><th scope="row">${esc(name)}</th><td><b>${list.length}</b></td><td>${menit(st.queue)}</td><td>${menit(st.work)}</td><td>${menit(st.stay)}</td></tr>`; }).join('')}
       </tbody></table></div>` : '<p class="sm-note">Tidak ada truk pada jam yang dipilih.</p>'}</section>
     <section class="panel"><h3>Top 10 customer</h3>${SumUI.cust ? '<p class="sm-note">Peringkat semua customer, tidak ikut pilihan di atas.</p>' : ''}${shown.length ? `<ol class="sm-rank">${shown.map(([name, n]) => `<li><span>${esc(name)}</span><b>${n} truk</b><i style="width:${Math.round(100 * n / shown[0][1])}%"></i></li>`).join('')}</ol>${rest ? `<p class="sm-note">${top.length - 10} customer lain: ${rest} truk.</p>` : ''}` : '<p class="sm-note">Tidak ada truk pada jam yang dipilih.</p>'}</section>`;
 }
