@@ -354,6 +354,8 @@ details.fold[open] summary .chev{transform:rotate(90deg)}
 .col{min-width:0}
 .tk-in{overflow-wrap:anywhere}                      /* nomor PO panjang tanpa spasi tidak boleh melebarkan kartu */
 .coltabs{display:none}
+.sm-fields label.sm-cust{max-width:420px;flex-basis:100%}
+.sm-cust select{width:100%;min-height:44px}
 .rail-cap{margin:0 0 4px;text-align:center;font-size:12px;font-weight:600;color:var(--muted)}
 @media(max-width:599px){.rail.periode .cnt{font-size:22px}}   /* total sebulan bisa 3-4 angka */
 @media(max-width:399px){.tabs:has(.tab:nth-child(5)) .tab{font-size:11.5px;white-space:nowrap}}   /* Security: 5 menu di HP kecil */
@@ -1204,7 +1206,7 @@ const Demo = (() => {
     return { items, tickets: db.tickets.filter(t => items.some(c => c.ticketId === t.ticketId)) };
   };
   actions.summary = d => ({ plans: db.plans.filter(p => p.statusPlan !== 'Cancelled' && p.tanggal >= d.from && p.tanggal <= d.to)
-      .reduce((n, p) => ((n[p.tanggal] = (n[p.tanggal] || 0) + 1), n), {}), tickets: db.tickets.filter(t => t.status !== ST.VOID && String(t.createdAt).slice(0, 10) >= d.from), holidays: db.holidays || [], serverNow: nowStr() });
+      .reduce((n, p) => { const h = n[p.tanggal] || (n[p.tanggal] = {}); h[p.customer] = (h[p.customer] || 0) + 1; return n; }, {}), tickets: db.tickets.filter(t => t.status !== ST.VOID && String(t.createdAt).slice(0, 10) >= d.from), holidays: db.holidays || [], serverNow: nowStr() });
   return {
     call(req) {
       return new Promise(resolve => setTimeout(() => {
@@ -1997,7 +1999,7 @@ const Sum = (() => {
   function row(t, hol, now) {
     const jam = v => (/\d:\d\d/.test(rapi(v)) ? ms(rapi(v)) : NaN);      // tanpa jam = data tidak lengkap
     const c = jam(t.createdAt), s = jam(t.startAt), f = jam(t.finishAt), o = jam(t.outAt), p = place(t.createdAt, hol, t.customer);
-    const r = { ...p, customer: String(t.customer || '').trim() || 'Tanpa customer', state: 'incomplete',
+    const r = { ...p, customer: String(t.customer || '').trim() || 'Tanpa customer', truck: String(t.jenisTruck || '').trim() || 'Tidak diisi', state: 'incomplete',
       started: !!t.startAt, finished: !!t.finishAt, out_: t.status === ST.OUT };
     if (t.status === ST.OUT) {
       if (s >= c && f >= s && o >= f && o - c <= DAY) {
@@ -2055,7 +2057,7 @@ const Sum = (() => {
 /*/SUM-LOGIC*/
 
 /* ----- Summary (semua role) ----- */
-const SumUI = { mode: 'this', month: '', from: '', to: '', hours: 'all', h1: '08:30', h2: '17:00', data: null, key: '', at: 0, error: '', rail: null, cache: {}, jalan: {}, awal: false };
+const SumUI = { mode: 'this', month: '', from: '', to: '', hours: 'all', h1: '08:30', h2: '17:00', data: null, key: '', at: 0, error: '', rail: null, cust: '', cache: {}, jalan: {}, awal: false };
 const SUM_BULAN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 const sumTgl = d => `${+d.slice(8)} ${SUM_BULAN[+d.slice(5, 7) - 1]} ${d.slice(0, 4)}`;
 const sumMin = v => (isFinite(v) ? `${Math.round(v)} mnt` : '-');
@@ -2138,17 +2140,23 @@ function sumDraw(box) {
   if (SumUI.error) { box.innerHTML = `<div class="empty"><b>Summary belum bisa ditampilkan</b><span>${esc(SumUI.error)}</span><button class="btn btn-ghost btn-sm" data-sm="reload">Coba lagi</button></div>`; return; }
   if (!SumUI.data) { box.innerHTML = '<div class="empty" role="status"><b>Menghitung…</b></div>'; return; }
   const hol = new Set(SumUI.data.holidays), now = Sum.ms(SumUI.data.serverNow);
-  const all = SumUI.data.tickets.map(t => Sum.row(t, hol, now));
+  const semua = SumUI.data.tickets.map(t => Sum.row(t, hol, now));
+  const kunci = n => String(n).trim().toLowerCase();
+  const milik = r => !SumUI.cust || kunci(r.customer) === kunci(SumUI.cust);
+  const all = semua.filter(milik);
+  sumCustomerList(semua);
   const inRange = (r, a, b) => r.date >= a && r.date <= b;
   const byHour = r => Sum.hourMatch(r, SumUI.hours, SumUI.h1, SumUI.h2);
   const period = all.filter(r => inRange(r, p.from, p.to)), cur = period.filter(byHour);
   const a = Sum.stats(cur), b = Sum.stats(all.filter(r => inRange(r, p.pFrom, p.pTo) && byHour(r)));
   /* lima kotak di atas: appointment pada periode, lalu berapa ticket periode ini yang sudah sampai tiap tahap */
-  const plans = SumUI.data.plans, janji = plans && SumUI.hours === 'all'    // appointment belum punya jam datang, jadi tidak ikut filter jam
-    ? Object.keys(plans).reduce((n, k) => (k >= p.from && k <= p.to ? n + plans[k] : n), 0) : '–';
+  const plans = SumUI.data.plans;                       // { tanggal: { customer: jumlah } }; null bila server tidak bisa membacanya
+  const janji = plans && SumUI.hours === 'all'          // appointment belum punya jam datang, jadi tidak ikut filter jam
+    ? Object.keys(plans).filter(k => k >= p.from && k <= p.to).reduce((n, k) => n + Object.entries(plans[k])
+      .reduce((m, [c, j]) => (!SumUI.cust || kunci(c) === kunci(SumUI.cust) ? m + j : m), 0), 0) : '–';
   SumUI.rail = { 1: janji, 2: cur.length, 3: cur.filter(r => r.started).length, 4: cur.filter(r => r.finished).length, 5: cur.filter(r => r.out_).length,
-    cap: `Total ${sumTgl(p.from)} – ${sumTgl(p.to)}${SumUI.hours === 'all' ? '' : ', sesuai filter jam'}` };
-  if (!period.length) { box.innerHTML = '<div class="empty"><b>Belum ada ticket pada periode ini</b><span>Pilih bulan atau rentang tanggal lain.</span></div>'; return; }
+    cap: `Total ${SumUI.cust ? SumUI.cust + ', ' : ''}${sumTgl(p.from)} – ${sumTgl(p.to)}${SumUI.hours === 'all' ? '' : ', sesuai filter jam'}` };
+  if (!period.length) { box.innerHTML = `<div class="empty"><b>Belum ada ticket pada periode ini</b><span>Pilih bulan atau rentang tanggal lain${SumUI.cust ? ', atau pilih Semua customer' : ''}.</span></div>`; return; }
 
   const kpi = (label, value, note) => `<div class="kpi"><span>${label}</span><b>${value}</b>${note}</div>`;
   const stage = (label, v, net, lim) => `<tr><th scope="row">${label}<small>Batas ${lim} mnt</small></th><td><b>${sumMin(v)}</b>${isFinite(net) && Math.round(net) !== Math.round(v) ? `<small>${sumMin(net)} tanpa istirahat</small>` : ''}</td></tr>`;
@@ -2159,19 +2167,17 @@ function sumDraw(box) {
   hours.forEach(x => { x.name = `Jam ${String(x.h).padStart(2, '0')}:00`; x.tick = String(x.h).padStart(2, '0');
     x.cls = x.h === 12 || x.h === 18 ? 'brk' : x.h >= 9 && x.h < 17 ? 's1' : x.h >= 17 || x.h < 1 ? 's2' : 's3'; });
 
-  /* perbandingan shift memakai seluruh periode, tidak ikut filter jam */
-  const SHIFT_KEYS = ['s1', 's2', 's3'];
-  const wh = Sum.workHours(p.from, p.to < sumToday() ? p.to : sumToday(), hol);
-  const groups = [['s1', 'Shift 1'], ['s2', 'Shift 2'], ['s3', 'Shift 3'], ['luar', 'Di luar shift'], ['lembur', 'Lembur']]
-    .map(([k, label]) => { const list = period.filter(r => r.shift === k); return { k, label, list, st: Sum.stats(list) }; })
-    .filter(g => SHIFT_KEYS.includes(g.k) || g.list.length);
-  const menit = v => (isFinite(v) ? Math.round(v) : '-');   // satuan ada di judul baris supaya kolom muat di HP
-  const cell = (label, fn) => `<tr><th scope="row">${label}</th>${groups.map(g => `<td>${fn(g)}</td>`).join('')}</tr>`;
+  const hariAda = new Set(cur.map(r => r.date)).size;
+  const sumAngka = v => v.toFixed(1).replace('.', ',');
+  const menit = v => (isFinite(v) ? Math.round(v) : '-');     // satuan ada di judul kolom supaya muat di HP
+  const byTruck = new Map();
+  cur.forEach(r => { if (!byTruck.has(r.truck)) byTruck.set(r.truck, []); byTruck.get(r.truck).push(r); });
+  const jenis = [...byTruck].sort((x, y) => y[1].length - x[1].length || x[0].localeCompare(y[0]));
 
   const cust = new Map();
-  cur.forEach(r => cust.set(r.customer, (cust.get(r.customer) || 0) + 1));
-  const top = [...cust].sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0])), shown = top.slice(0, 8);
-  const rest = top.slice(8).reduce((s, x) => s + x[1], 0);
+  semua.filter(r => inRange(r, p.from, p.to) && byHour(r)).forEach(r => cust.set(r.customer, (cust.get(r.customer) || 0) + 1));
+  const top = [...cust].sort((x, y) => y[1] - x[1] || x[0].localeCompare(y[0])), shown = top.slice(0, 10);
+  const rest = top.slice(10).reduce((s, x) => s + x[1], 0);
 
   box.innerHTML = `
     <div class="kpis sm-kpis">
@@ -2181,25 +2187,30 @@ function sumDraw(box) {
       ${kpi('Data tidak lengkap', a.incomplete, `<small>Tidak ikut dirata-rata${a.active ? `. ${a.active} masih berjalan` : ''}</small>`)}
     </div>
     ${sumTrend(cur, p)}
-    <section class="panel"><h3>Waktu habis di mana</h3><table class="sm-table sm-stage"><tbody>
+    <section class="panel"><h3>Rata-rata</h3><table class="sm-table sm-stage"><tbody>
+      <tr><th scope="row">Truk per hari<small>Dari ${hariAda} hari yang ada truk</small></th><td><b>${hariAda ? sumAngka(cur.length / hariAda) : '-'}</b></td></tr>
       ${stage('Antre sampai mulai', a.queue, a.nq, Sum.LIMIT.queue)}
       ${stage('Bongkar / muat', a.work, a.nw, Sum.LIMIT.work)}
       ${stage('Selesai sampai keluar', a.out, a.no, Sum.LIMIT.out)}
     </tbody></table></section>
     <section class="panel"><h3>Jam datang truk</h3>${sumBars(hours, 'Jumlah truk datang per jam', 12)}
-      <p class="sm-legend"><span class="s1">Shift 1</span><span class="s2">Shift 2</span><span class="s3">Shift 3 (Unilever)</span><span class="brk">Jam istirahat</span></p>
-      <p class="sm-note">Warna mengikuti jadwal Senin–Jumat. Shift 3 hanya untuk Unilever.${tanpaJam ? ` ${tanpaJam} ticket tidak masuk grafik ini karena jam datangnya tidak terbaca di Sheet.` : ''}</p></section>
-    <section class="panel"><h3>Perbandingan shift</h3><p class="sm-note">Seluruh jam pada periode ini.</p>
-      <div class="sm-scroll" tabindex="0"><table class="sm-table"><thead><tr><th scope="col"><span class="sm-sr">Ukuran</span></th>${groups.map(g => `<th scope="col">${g.label}</th>`).join('')}</tr></thead><tbody>
-        ${cell('Truk', g => `<b>${g.st.total}</b>`)}
-        ${cell('Truk per jam kerja', g => wh[g.k] ? (g.st.total / wh[g.k]).toFixed(1).replace('.', ',') : '-')}
-        ${cell('Antre (mnt)', g => menit(g.st.queue))}
-        ${cell('Bongkar (mnt)', g => menit(g.st.work))}
-        ${cell('Sesuai batas', g => isFinite(g.st.onTime) ? g.st.onTime + '%' : '-')}
-        ${cell('Datang saat istirahat', g => g.k === 's1' || g.k === 's2' ? g.list.filter(r => r.inBreak).length : '-')}
-        ${cell('Datang di 1 jam terakhir', g => SHIFT_KEYS.includes(g.k) ? g.list.filter(r => r.lastHour).length : '-')}
-      </tbody></table></div></section>
-    <section class="panel"><h3>Customer terbanyak</h3>${shown.length ? `<ol class="sm-rank">${shown.map(([name, n]) => `<li><span>${esc(name)}</span><b>${n} truk</b><i style="width:${Math.round(100 * n / shown[0][1])}%"></i></li>`).join('')}</ol>${rest ? `<p class="sm-note">${top.length - 8} customer lain: ${rest} truk.</p>` : ''}` : '<p class="sm-note">Tidak ada truk pada jam yang dipilih.</p>'}</section>`;
+      <p class="sm-legend"><span class="s1">Shift 1</span><span class="s2">Shift 2</span><span class="s3">Shift 3</span><span class="brk">Jam istirahat</span></p>
+      <p class="sm-note">Warna mengikuti jadwal Senin–Jumat.${tanpaJam ? ` ${tanpaJam} ticket tidak masuk grafik ini karena jam datangnya tidak terbaca di Sheet.` : ''}</p></section>
+    <section class="panel"><h3>Jenis truk</h3>${jenis.length ? `<div class="sm-scroll" tabindex="0"><table class="sm-table"><thead><tr><th scope="col">Jenis</th><th scope="col">Truk</th><th scope="col">Antre (mnt)</th><th scope="col">Bongkar (mnt)</th><th scope="col">Sesuai batas</th></tr></thead><tbody>
+      ${jenis.map(([name, list]) => { const st = Sum.stats(list); return `<tr><th scope="row">${esc(name)}</th><td><b>${list.length}</b></td><td>${menit(st.queue)}</td><td>${menit(st.work)}</td><td>${isFinite(st.onTime) ? st.onTime + '%' : '-'}</td></tr>`; }).join('')}
+      </tbody></table></div>` : '<p class="sm-note">Tidak ada truk pada jam yang dipilih.</p>'}</section>
+    <section class="panel"><h3>Top 10 customer</h3>${SumUI.cust ? '<p class="sm-note">Peringkat semua customer, tidak ikut pilihan di atas.</p>' : ''}${shown.length ? `<ol class="sm-rank">${shown.map(([name, n]) => `<li><span>${esc(name)}</span><b>${n} truk</b><i style="width:${Math.round(100 * n / shown[0][1])}%"></i></li>`).join('')}</ol>${rest ? `<p class="sm-note">${top.length - 10} customer lain: ${rest} truk.</p>` : ''}` : '<p class="sm-note">Tidak ada truk pada jam yang dipilih.</p>'}</section>`;
+}
+/* isi dropdown dari customer yang ada di data; pilihan tetap bertahan saat periode diganti */
+function sumCustomerList(rows) {
+  const sel = $('#smCust'); if (!sel) return;
+  const nama = new Map();
+  rows.forEach(r => nama.set(r.customer.toLowerCase(), r.customer));
+  if (SumUI.cust) nama.set(SumUI.cust.toLowerCase(), SumUI.cust);
+  const html = '<option value="">Semua customer</option>' + [...nama.values()].sort((a, b) => a.localeCompare(b))
+    .map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join('');
+  if (sel.dataset.isi !== html) { sel.innerHTML = html; sel.dataset.isi = html; }     // jangan tutup dropdown yang sedang dibuka
+  sel.value = SumUI.cust;
 }
 function sumControls() {
   document.querySelectorAll('[data-sm="mode"]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === SumUI.mode)));
@@ -2217,6 +2228,7 @@ VIEWS.summary = {
       <div class="sm-fields" id="smDateBox">${field('Dari tanggal', 'date', 'from')}${field('Sampai tanggal', 'date', 'to')}</div>
       <div class="sm-chips" role="group" aria-label="Jam datang">${chips('hours', [['all', 'Semua jam'], ['s1', 'Shift 1'], ['s2', 'Shift 2'], ['s3', 'Shift 3'], ['luar', 'Di luar shift'], ['lembur', 'Lembur'], ['custom', 'Pilih jam']])}</div>
       <div class="sm-fields" id="smTimeBox">${field('Dari jam', 'time', 'h1')}${field('Sampai sebelum jam', 'time', 'h2')}</div>
+      <div class="sm-fields"><label class="sm-cust">Customer<select class="inp" id="smCust"><option value="">Semua customer</option></select></label></div>
       <p class="sm-note" id="smRange" role="status"></p></div>
       <div id="smBody"></div>`;
   },
@@ -2228,6 +2240,7 @@ VIEWS.summary = {
       if (b.dataset.sm === 'mode') sumLoad(); else sumRender();
     });
     $('#smFilter').addEventListener('change', e => {
+      if (e.target.id === 'smCust') { SumUI.cust = e.target.value; sumRender(); return; }
       const k = e.target.dataset.k; if (!k || !e.target.value) return;
       SumUI[k] = e.target.value;
       if (k === 'h1' || k === 'h2') sumRender(); else sumLoad();
@@ -2416,7 +2429,7 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 
 function logout() {
   try { sessionStorage.removeItem('trcm.sess'); } catch (e) { /* abaikan */ }
-  S.pin = ''; SumUI.data = null; SumUI.key = ''; SumUI.cache = {}; SumUI.jalan = {}; SumUI.awal = false; NoteUI.data = null; NoteUI.key = ''; NoteUI.q = ''; S.loaded = false; S.loadErr = ''; S.data = { plans: [], tickets: [], today: '', serverNow: '' }; showLogin();
+  S.pin = ''; SumUI.data = null; SumUI.key = ''; SumUI.cache = {}; SumUI.jalan = {}; SumUI.awal = false; SumUI.cust = ''; NoteUI.data = null; NoteUI.key = ''; NoteUI.q = ''; S.loaded = false; S.loadErr = ''; S.data = { plans: [], tickets: [], today: '', serverNow: '' }; showLogin();
 }
 
 function applyTheme(t, save) {

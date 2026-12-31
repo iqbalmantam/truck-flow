@@ -1072,7 +1072,7 @@ function summaryData_(from, to) {
   const rows = readRows_(sheet_(SHEETS.TICKET), HEADERS.Tickets.length).map(toTicket_)
     .filter(function (t) { const d = t.createdAt.slice(0, 10); return t.ticketId && t.status !== ST.VOID && d >= from && d <= akhir; })
     .map(function (t) {
-      return { createdAt: t.createdAt, startAt: t.startAt, finishAt: t.finishAt, outAt: t.outAt, status: t.status, customer: t.customer };
+      return { createdAt: t.createdAt, startAt: t.startAt, finishAt: t.finishAt, outAt: t.outAt, status: t.status, customer: t.customer, jenisTruck: t.jenisTruck };
     });
   return { tickets: rows, plans: planCounts_(from, to), holidays: holidays_(), serverNow: nowStr_() };
 }
@@ -1081,9 +1081,14 @@ function summaryData_(from, to) {
 // null kalau tidak bisa dibaca, supaya Summary tetap tampil.
 function planCounts_(from, to) {
   const n = {};
-  const tambah = function (d, status) { if (d >= from && d <= to && status !== 'Cancelled') n[d] = (n[d] || 0) + 1; };
+  // hasil: { tanggal: { customer: jumlah } } supaya bisa disaring per customer
+  const tambah = function (p) {
+    if (p.tanggal < from || p.tanggal > to || p.statusPlan === 'Cancelled') return;
+    const c = String(p.customer || '').trim(), hari = n[p.tanggal] || (n[p.tanggal] = {});
+    hari[c] = (hari[c] || 0) + 1;
+  };
   try {
-    readRows_(sheet_(SHEETS.PLAN), HEADERS.Admin_Plan.length).map(toPlan_).forEach(function (p) { if (p.no) tambah(p.tanggal, p.statusPlan); });
+    readRows_(sheet_(SHEETS.PLAN), HEADERS.Admin_Plan.length).map(toPlan_).forEach(function (p) { if (p.no) tambah(p); });
     const ss = SpreadsheetApp.openById(SOURCE_PLAN.id), sh = ss.getSheetByName(SOURCE_PLAN.sheet);
     const last = sh.getLastRow();
     if (last >= 2) {
@@ -1094,7 +1099,7 @@ function planCounts_(from, to) {
       dates.forEach(function (d, i) { if (d && d >= from && d <= to) { if (hi < 0) lo = i; hi = i; } });
       if (hi >= 0) sh.getRange(2 + lo, 1, hi - lo + 1, SRC.STATUS + 1).getValues().forEach(function (v) {
         const p = toSourcePlan_(v, tz);
-        if (p.tanggal && p.customer) tambah(p.tanggal, p.statusPlan);
+        if (p.tanggal && p.customer) tambah(p);
       });
     }
   } catch (e) {
