@@ -1072,7 +1072,7 @@ function summaryData_(from, to) {
   const rows = readRows_(sheet_(SHEETS.TICKET), HEADERS.Tickets.length).map(toTicket_)
     .filter(function (t) { const d = t.createdAt.slice(0, 10); return t.ticketId && t.status !== ST.VOID && d >= from && d <= akhir; })
     .map(function (t) {
-      return { createdAt: t.createdAt, startAt: t.startAt, finishAt: t.finishAt, outAt: t.outAt, status: t.status, customer: t.customer, jenisTruck: t.jenisTruck };
+      return { ticketId: t.ticketId, noPlat: t.noPlat, driver: t.driver, createdAt: t.createdAt, startAt: t.startAt, finishAt: t.finishAt, outAt: t.outAt, status: t.status, customer: t.customer, jenisTruck: t.jenisTruck };
     });
   return { tickets: rows, plans: planCounts_(from, to), holidays: holidays_(), serverNow: nowStr_() };
 }

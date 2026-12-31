@@ -356,6 +356,10 @@ details.fold[open] summary .chev{transform:rotate(90deg)}
 .coltabs{display:none}
 .sm-fields label.sm-cust{max-width:420px;flex-basis:100%}
 .sm-cust select{width:100%;min-height:44px}
+.kpi-btn{display:block;width:100%;text-align:left;border:0;font:inherit;color:inherit;cursor:pointer}
+.kpi-btn small{display:block}
+.kpi-btn em{display:block;margin-top:4px;font-style:normal;font-size:13px;font-weight:600;color:var(--blue);text-decoration:underline}
+.kpi-btn:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
 .rail-cap{margin:0 0 4px;text-align:center;font-size:12px;font-weight:600;color:var(--muted)}
 @media(max-width:599px){.rail.periode .cnt{font-size:22px}}   /* total sebulan bisa 3-4 angka */
 @media(max-width:399px){.tabs:has(.tab:nth-child(5)) .tab{font-size:11.5px;white-space:nowrap}}   /* Security: 5 menu di HP kecil */
@@ -830,6 +834,12 @@ html.live-full .livewrap{position:fixed;top:env(safe-area-inset-top);right:env(s
 <dialog id="dlgTicket" aria-labelledby="dlgTicketT">
   <div class="dlg-h noprint"><h2 id="dlgTicketT">Ticket</h2><button class="ibtn" data-act="close" aria-label="Tutup"><svg class="ic"><use href="#i-x"/></svg></button></div>
   <div class="dlg-b" id="ticketBody"></div>
+</dialog>
+
+<!-- Dialog: rincian Summary -->
+<dialog id="dlgRinci" aria-labelledby="dlgRinciT">
+  <div class="dlg-h"><h2 id="dlgRinciT">Rincian data</h2><button class="ibtn" data-act="close" aria-label="Tutup"><svg class="ic"><use href="#i-x"/></svg></button></div>
+  <div class="dlg-b" id="rinciBody"></div>
 </dialog>
 
 <!-- Dialog: kamera -->
@@ -1996,6 +2006,17 @@ const Sum = (() => {
     }
     return (b - a - cut) / MIN;
   }
+  /* kenapa ticket tidak bisa ikut dirata-rata: dipakai di daftar rincian */
+  function alasan(t, c, s, f, o) {
+    if (isNaN(c)) return 'Jam ticket dibuat tidak terbaca';
+    if (t.status !== ST.OUT) return `Masih "${t.status}" lebih dari 24 jam, belum Truck Out`;
+    const kosong = [['Start Loading', s], ['Finish Loading', f], ['Truck Out', o]].filter(x => isNaN(x[1])).map(x => x[0]);
+    if (kosong.length) return `Jam ${kosong.join(', ')} kosong atau tidak terbaca`;
+    if (s < c) return 'Jam Start Loading lebih awal dari jam ticket dibuat';
+    if (f < s) return 'Jam Finish Loading lebih awal dari Start Loading';
+    if (o < f) return 'Jam Truck Out lebih awal dari Finish Loading';
+    return 'Lebih dari 24 jam di lokasi';
+  }
   function row(t, hol, now) {
     const jam = v => (/\d:\d\d/.test(rapi(v)) ? ms(rapi(v)) : NaN);      // tanpa jam = data tidak lengkap
     const c = jam(t.createdAt), s = jam(t.startAt), f = jam(t.finishAt), o = jam(t.outAt), p = place(t.createdAt, hol, t.customer);
@@ -2009,6 +2030,8 @@ const Sum = (() => {
         r.onTime = r.nq <= LIMIT.queue && r.nw <= LIMIT.work && r.no <= LIMIT.out;
       }
     } else if (now - c <= DAY) r.state = 'active';
+    Object.assign(r, { id: t.ticketId || '', plat: t.noPlat || '', driver: t.driver || '', status: t.status, at: String(t.createdAt || '') });
+    if (r.state === 'incomplete') r.why = alasan(t, c, s, f, o);
     const brk = dayType(p.date, hol) === 'kerja' && BREAK.some(([x, y]) => p.min >= x && p.min < y);
     const S = SHIFT[dayType(p.date, hol)], m = p.shift === 's2' && p.min < 60 ? p.min + 1440 : p.min;
     r.inBreak = brk && (p.shift === 's1' || p.shift === 's2');
@@ -2057,7 +2080,7 @@ const Sum = (() => {
 /*/SUM-LOGIC*/
 
 /* ----- Summary (semua role) ----- */
-const SumUI = { mode: 'this', month: '', from: '', to: '', hours: 'all', h1: '08:30', h2: '17:00', data: null, key: '', at: 0, error: '', rail: null, cust: '', cache: {}, jalan: {}, awal: false };
+const SumUI = { mode: 'this', month: '', from: '', to: '', hours: 'all', h1: '08:30', h2: '17:00', data: null, key: '', at: 0, error: '', rail: null, cust: '', rinci: [], cache: {}, jalan: {}, awal: false };
 const SUM_BULAN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 const sumTgl = d => `${+d.slice(8)} ${SUM_BULAN[+d.slice(5, 7) - 1]} ${d.slice(0, 4)}`;
 const sumMin = v => (isFinite(v) ? `${Math.round(v)} mnt` : '-');
@@ -2156,6 +2179,7 @@ function sumDraw(box) {
       .reduce((m, [c, j]) => (!SumUI.cust || kunci(c) === kunci(SumUI.cust) ? m + j : m), 0), 0) : '–';
   SumUI.rail = { 1: janji, 2: cur.length, 3: cur.filter(r => r.started).length, 4: cur.filter(r => r.finished).length, 5: cur.filter(r => r.out_).length,
     cap: `Total ${SumUI.cust ? SumUI.cust + ', ' : ''}${sumTgl(p.from)} – ${sumTgl(p.to)}${SumUI.hours === 'all' ? '' : ', sesuai filter jam'}` };
+  SumUI.rinci = cur.filter(r => r.state !== 'ok').sort((x, y) => y.at.localeCompare(x.at));
   if (!period.length) { box.innerHTML = `<div class="empty"><b>Belum ada ticket pada periode ini</b><span>Pilih bulan atau rentang tanggal lain${SumUI.cust ? ', atau pilih Semua customer' : ''}.</span></div>`; return; }
 
   const kpi = (label, value, note) => `<div class="kpi"><span>${label}</span><b>${value}</b>${note}</div>`;
@@ -2184,7 +2208,9 @@ function sumDraw(box) {
       ${kpi('Total truk', a.total, sumDelta(a.total, b.total, '', null))}
       ${kpi('Rata-rata di lokasi', sumMin(a.stay), sumDelta(a.stay, b.stay, ' mnt', false))}
       ${kpi('Sesuai batas waktu', isFinite(a.onTime) ? a.onTime + '%' : '-', sumDelta(a.onTime, b.onTime, ' poin', true))}
-      ${kpi('Data tidak lengkap', a.incomplete, `<small>Tidak ikut dirata-rata${a.active ? `. ${a.active} masih berjalan` : ''}</small>`)}
+      ${a.incomplete || a.active
+        ? `<button type="button" class="kpi kpi-btn" data-sm="rincian" aria-haspopup="dialog"><span>Data tidak lengkap</span><b>${a.incomplete}</b><small>Tidak ikut dirata-rata${a.active ? `. ${a.active} masih berjalan` : ''}</small><em>Lihat rincian</em></button>`
+        : kpi('Data tidak lengkap', 0, '<small>Semua ticket lengkap</small>')}
     </div>
     ${sumTrend(cur, p)}
     <section class="panel"><h3>Rata-rata</h3><table class="sm-table sm-stage"><tbody>
@@ -2212,11 +2238,33 @@ function sumCustomerList(rows) {
   if (sel.dataset.isi !== html) { sel.innerHTML = html; sel.dataset.isi = html; }     // jangan tutup dropdown yang sedang dibuka
   sel.value = SumUI.cust;
 }
+/* daftar ticket di balik angka "Data tidak lengkap"; diketuk untuk membuka detail ticketnya */
+function sumRincian() {
+  const baris = r => `<button type="button" class="nt" data-rinci="${esc(r.id)}" ${r.id ? '' : 'disabled'}>
+    <span class="nt-top">${plate(r.plat || '-')}<span>${esc(r.at.slice(0, 16))}</span></span>
+    <span class="nt-text">${esc(r.state === 'active' ? `Status: ${r.status}` : r.why)}</span>
+    <span class="nt-cust">${esc([r.customer, r.driver].filter(Boolean).join(', '))}</span><span class="nt-st">${esc(r.id)}</span></button>`;
+  const grup = (judul, ket, list) => (list.length ? `<h3 class="nt-day">${judul} (${list.length})</h3><p class="sm-note">${ket}</p><div class="nt-list">${list.map(baris).join('')}</div>` : '');
+  $('#rinciBody').innerHTML = grup('Tidak lengkap', 'Tidak ikut dirata-rata.', SumUI.rinci.filter(r => r.state === 'incomplete'))
+    + grup('Masih berjalan', 'Ikut dihitung setelah Truck Out.', SumUI.rinci.filter(r => r.state === 'active'));
+  const dlg = $('#dlgRinci'); if (!dlg.open) dlg.showModal(); $('#rinciBody').scrollTop = 0;
+}
+async function sumBukaTicket(btn) {
+  if (btn.disabled) return;
+  btn.disabled = true;
+  const id = btn.dataset.rinci;
+  try {
+    const t = S.data.tickets.find(x => x.ticketId === id) || (await api('search', { q: id })).find(x => x.ticketId === id);
+    if (!t) toast('Ticket tidak ditemukan.'); else { $('#dlgRinci').close(); openTicket(t, false); }
+  } catch (e) { toast('Ticket gagal dibuka. ' + e.message); }
+  btn.disabled = false;
+}
 function sumControls() {
   document.querySelectorAll('[data-sm="mode"]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === SumUI.mode)));
   document.querySelectorAll('[data-sm="hours"]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === SumUI.hours)));
   $('#smMonthBox').hidden = SumUI.mode !== 'month'; $('#smDateBox').hidden = SumUI.mode !== 'range'; $('#smTimeBox').hidden = SumUI.hours !== 'custom';
 }
+$('#rinciBody').addEventListener('click', e => { const t = e.target.closest('[data-rinci]'); if (t) sumBukaTicket(t); });
 VIEWS.summary = {
   html() {
     sumPeriod();
@@ -2245,7 +2293,10 @@ VIEWS.summary = {
       SumUI[k] = e.target.value;
       if (k === 'h1' || k === 'h2') sumRender(); else sumLoad();
     });
-    $('#smBody').addEventListener('click', e => { if (e.target.closest('[data-sm="reload"]')) sumLoad(true); });
+    $('#smBody').addEventListener('click', e => {
+      if (e.target.closest('[data-sm="reload"]')) sumLoad(true);
+      if (e.target.closest('[data-sm="rincian"]')) sumRincian();
+    });
     sumLoad(true);
   },
   refresh() { if (SumUI.data && !SumUI.jalan[SumUI.key] && Date.now() - SumUI.at > 5 * 60e3) sumLoad(true); }
