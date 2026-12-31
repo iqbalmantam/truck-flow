@@ -1580,7 +1580,10 @@ var PARK=[], TREES=[
    Jumlah dan jam tiap shift diubah di SHIFTS. out di atas 24 jam = lewat tengah malam. */
 var SHIFTS=[
   {n:14, masuk:[8*3600,8.5*3600],   pulang:[17*3600,17.5*3600]},
-  {n:12, masuk:[16.5*3600,17*3600], pulang:[25*3600,25.5*3600], lembur:4}
+  {n:12, masuk:[16.5*3600,17*3600], pulang:[25*3600,25.5*3600], lembur:4},
+  // Shift 3 (Unilever): hari = 0 Minggu ... 6 Sabtu
+  {n:6, masuk:[.5*3600,3600],       pulang:[9*3600,9.5*3600],   hari:[1,2,3,4,5]},
+  {n:6, masuk:[15.5*3600,16*3600],  pulang:[20*3600,20.5*3600], hari:[6]}
 ];
 /* lembur: jumlah motor yang tetap parkir selama masih ada truk di lokasi, paling lama sampai jam ini */
 var LEMBUR_SAMPAI=8*3600;
@@ -1598,12 +1601,13 @@ var MOTO_AISLE=39.7, MOTO_SPD=6.5, JALAN_SPD=2.6, SHIFT_BIKES=[], motoGap=0, mot
       var rt=mkRoute(sampleRoute([[SPAWN_X,ROAD_Y],[GATE_IN,ROAD_Y],[GATE_IN,39],[50.2,39],[51.6,MOTO_AISLE],[x,MOTO_AISLE],[x,y]],1.2));
       // jalan kaki: petak motor -> lorong -> lurus ke pintu kantor
       var kaki=mkRoute(cleanPts([[x,y],[x,MOTO_AISLE],[PINTU[0],MOTO_AISLE],PINTU]));
-      SHIFT_BIKES.push({kaki:kaki,u:0,walk:null,shift:si+1,x:x,y:y,sx:x,sy:y,h:-Math.PI/2,rt:rt,s:0,st:'out',wait:0,c:MOTO_COL[(no*7)%MOTO_COL.length],in:jam(sh.masuk,i),outAt:jam(sh.pulang,i),lembur:i>=sh.n-(sh.lembur||0)});
+      SHIFT_BIKES.push({kaki:kaki,u:0,walk:null,shift:si+1,hari:sh.hari,x:x,y:y,sx:x,sy:y,h:-Math.PI/2,rt:rt,s:0,st:'out',wait:0,c:MOTO_COL[(no*7)%MOTO_COL.length],in:jam(sh.masuk,i),outAt:jam(sh.pulang,i),lembur:i>=sh.n-(sh.lembur||0)});
     }
   });
 })();
 function secWIB(){ return (nowMs()/1000+7*3600)%86400; }
-function hadir(b,t){ return (t>=b.in&&t<b.outAt)||(t+86400>=b.in&&t+86400<b.outAt); }
+function hariWIB(){ return new Date(nowMs()+7*3600e3).getUTCDay(); }
+function hadir(b,t){ if(b.hari&&b.hari.indexOf(hariWIB())<0) return false; return (t>=b.in&&t<b.outAt)||(t+86400>=b.in&&t+86400<b.outAt); }
 function masihAktif(){ return F.tickets.some(function(k){ return k.status===ST.WAIT||k.status===ST.LOADING||k.status===ST.DONE; }); }
 function lembur(b,t){ return b.lembur&&t<LEMBUR_SAMPAI&&t+86400>=b.outAt&&masihAktif(); }
 function motoYield(x,y){

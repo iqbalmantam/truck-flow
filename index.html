@@ -697,7 +697,7 @@ html.live-full .livewrap{position:fixed;top:env(safe-area-inset-top);right:env(s
 .sm-bar i{display:block;width:100%;max-width:36px;border-radius:4px 4px 0 0;background:var(--blue)}
 .sm-bar span{font-size:11px;color:var(--muted);border-top:1px solid var(--line2);width:100%;text-align:center}
 .sm-bar.s2 i,.sm-legend .s2::before{background:var(--purple)}
-.sm-bar.off i,.sm-legend .off::before{background:var(--line2)}
+.sm-bar.s3 i,.sm-legend .s3::before{background:var(--teal)}
 .sm-bar.brk i,.sm-legend .brk::before{background:repeating-linear-gradient(45deg,var(--orange) 0 3px,transparent 3px 5px);box-shadow:0 0 0 1px var(--orange) inset}
 .sm-legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12px;color:var(--tx2);margin:10px 0 4px}
 .sm-legend span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;background:var(--blue)}
@@ -1960,19 +1960,21 @@ const Sum = (() => {
   const day = d => Date.parse(d + 'T00:00:00Z');
   const add = (d, n) => iso(day(d) + n * DAY);
   const dayType = (d, hol) => { const w = new Date(day(d)).getUTCDay(); return w === 0 || hol.has(d) ? 'libur' : w === 6 ? 'sabtu' : 'kerja'; };
-  const SHIFT = { kerja: { s1: [510, 1020], s2: [1020, 1500] }, sabtu: { s1: [540, 720], s2: [780, 960] } };   // menit sejak 00:00
+  const SHIFT = { kerja: { s1: [510, 1020], s2: [1020, 1500], s3: [60, 540] }, sabtu: { s1: [540, 720], s2: [780, 960], s3: [960, 1200] } };   // menit sejak 00:00
+  const S3_CUSTOMER = /unilever/i;                       // Shift 3 khusus customer ini, tanpa jam istirahat
   const BREAK = [[720, 780], [1080, 1140]];             // istirahat, hanya Senin-Jumat
-  const WORK_HOURS = { kerja: { s1: 7.5, s2: 7 }, sabtu: { s1: 3, s2: 3 } };
+  const WORK_HOURS = { kerja: { s1: 7.5, s2: 7, s3: 8 }, sabtu: { s1: 3, s2: 3, s3: 4 } };
 
   /* tanggal kerja + kelompok shift dari jam datang (ticket dibuat) */
-  function place(createdAt, hol) {
+  function place(createdAt, hol, customer) {
     const c = rapi(createdAt), d = c.slice(0, 10);
     const m = /^.{10} \d\d:\d\d/.test(c) ? +c.slice(11, 13) * 60 + +c.slice(14, 16) : NaN;   // jam tak terbaca
     if (m < 60 && dayType(add(d, -1), hol) === 'kerja') return { date: add(d, -1), shift: 's2', min: m };   // ekor Shift 2 kemarin
     const type = dayType(d, hol);
     if (type === 'libur') return { date: d, shift: 'lembur', min: m };
     const S = SHIFT[type];
-    const shift = m >= S.s1[0] && m < S.s1[1] ? 's1' : m >= S.s2[0] && m < S.s2[1] ? 's2' : 'luar';
+    const shift = S3_CUSTOMER.test(customer || '') && m >= S.s3[0] && m < S.s3[1] ? 's3'     // menang atas Shift 1 pada 08:30-09:00
+      : m >= S.s1[0] && m < S.s1[1] ? 's1' : m >= S.s2[0] && m < S.s2[1] ? 's2' : 'luar';
     return { date: d, shift, min: m };
   }
   /* lama a..b dikurangi jam istirahat hari kerja */
@@ -1986,7 +1988,7 @@ const Sum = (() => {
   }
   function row(t, hol, now) {
     const jam = v => (/\d:\d\d/.test(rapi(v)) ? ms(rapi(v)) : NaN);      // tanpa jam = data tidak lengkap
-    const c = jam(t.createdAt), s = jam(t.startAt), f = jam(t.finishAt), o = jam(t.outAt), p = place(t.createdAt, hol);
+    const c = jam(t.createdAt), s = jam(t.startAt), f = jam(t.finishAt), o = jam(t.outAt), p = place(t.createdAt, hol, t.customer);
     const r = { ...p, customer: String(t.customer || '').trim() || 'Tanpa customer', state: 'incomplete' };
     if (t.status === ST.OUT) {
       if (s >= c && f >= s && o >= f && o - c <= DAY) {
@@ -2015,8 +2017,8 @@ const Sum = (() => {
   }
   /* jam kerja bersih per shift di antara dua tanggal */
   function workHours(from, to, hol) {
-    const h = { s1: 0, s2: 0 };
-    for (let d = from; d <= to; d = add(d, 1)) { const w = WORK_HOURS[dayType(d, hol)]; if (w) { h.s1 += w.s1; h.s2 += w.s2; } }
+    const h = { s1: 0, s2: 0, s3: 0 };
+    for (let d = from; d <= to; d = add(d, 1)) { const w = WORK_HOURS[dayType(d, hol)]; if (w) { h.s1 += w.s1; h.s2 += w.s2; h.s3 += w.s3; } }
     return h;
   }
   /* periode terpilih + periode pembanding */
@@ -2138,13 +2140,15 @@ function sumDraw(box) {
   cur.forEach(r => { const h = hours[Math.floor(r.min / 60)]; if (h) h.n++; });
   const tanpaJam = cur.filter(r => !hours[Math.floor(r.min / 60)]).length;
   hours.forEach(x => { x.name = `Jam ${String(x.h).padStart(2, '0')}:00`; x.tick = String(x.h).padStart(2, '0');
-    x.cls = x.h === 12 || x.h === 18 ? 'brk' : x.h >= 9 && x.h < 17 ? 's1' : x.h >= 17 || x.h < 1 ? 's2' : 'off'; });
+    x.cls = x.h === 12 || x.h === 18 ? 'brk' : x.h >= 9 && x.h < 17 ? 's1' : x.h >= 17 || x.h < 1 ? 's2' : 's3'; });
 
   /* perbandingan shift memakai seluruh periode, tidak ikut filter jam */
+  const SHIFT_KEYS = ['s1', 's2', 's3'];
   const wh = Sum.workHours(p.from, p.to < sumToday() ? p.to : sumToday(), hol);
-  const groups = [['s1', 'Shift 1'], ['s2', 'Shift 2'], ['luar', 'Di luar shift'], ['lembur', 'Lembur']]
+  const groups = [['s1', 'Shift 1'], ['s2', 'Shift 2'], ['s3', 'Shift 3'], ['luar', 'Di luar shift'], ['lembur', 'Lembur']]
     .map(([k, label]) => { const list = period.filter(r => r.shift === k); return { k, label, list, st: Sum.stats(list) }; })
-    .filter(g => g.k === 's1' || g.k === 's2' || g.list.length);
+    .filter(g => SHIFT_KEYS.includes(g.k) || g.list.length);
+  const menit = v => (isFinite(v) ? Math.round(v) : '-');   // satuan ada di judul baris supaya kolom muat di HP
   const cell = (label, fn) => `<tr><th scope="row">${label}</th>${groups.map(g => `<td>${fn(g)}</td>`).join('')}</tr>`;
 
   const cust = new Map();
@@ -2166,17 +2170,17 @@ function sumDraw(box) {
       ${stage('Selesai sampai keluar', a.out, a.no, Sum.LIMIT.out)}
     </tbody></table></section>
     <section class="panel"><h3>Jam datang truk</h3>${sumBars(hours, 'Jumlah truk datang per jam', 12)}
-      <p class="sm-legend"><span class="s1">Shift 1</span><span class="s2">Shift 2</span><span class="brk">Jam istirahat</span><span class="off">Luar jam shift</span></p>
-      <p class="sm-note">Warna mengikuti jadwal Senin–Jumat.${tanpaJam ? ` ${tanpaJam} ticket tidak masuk grafik ini karena jam datangnya tidak terbaca di Sheet.` : ''}</p></section>
+      <p class="sm-legend"><span class="s1">Shift 1</span><span class="s2">Shift 2</span><span class="s3">Shift 3 (Unilever)</span><span class="brk">Jam istirahat</span></p>
+      <p class="sm-note">Warna mengikuti jadwal Senin–Jumat. Shift 3 hanya untuk Unilever.${tanpaJam ? ` ${tanpaJam} ticket tidak masuk grafik ini karena jam datangnya tidak terbaca di Sheet.` : ''}</p></section>
     <section class="panel"><h3>Perbandingan shift</h3><p class="sm-note">Seluruh jam pada periode ini.</p>
       <div class="sm-scroll" tabindex="0"><table class="sm-table"><thead><tr><th scope="col"><span class="sm-sr">Ukuran</span></th>${groups.map(g => `<th scope="col">${g.label}</th>`).join('')}</tr></thead><tbody>
         ${cell('Truk', g => `<b>${g.st.total}</b>`)}
         ${cell('Truk per jam kerja', g => wh[g.k] ? (g.st.total / wh[g.k]).toFixed(1).replace('.', ',') : '-')}
-        ${cell('Rata-rata antre', g => sumMin(g.st.queue))}
-        ${cell('Rata-rata bongkar', g => sumMin(g.st.work))}
+        ${cell('Antre (mnt)', g => menit(g.st.queue))}
+        ${cell('Bongkar (mnt)', g => menit(g.st.work))}
         ${cell('Sesuai batas', g => isFinite(g.st.onTime) ? g.st.onTime + '%' : '-')}
         ${cell('Datang saat istirahat', g => g.k === 's1' || g.k === 's2' ? g.list.filter(r => r.inBreak).length : '-')}
-        ${cell('Datang di 1 jam terakhir', g => g.k === 's1' || g.k === 's2' ? g.list.filter(r => r.lastHour).length : '-')}
+        ${cell('Datang di 1 jam terakhir', g => SHIFT_KEYS.includes(g.k) ? g.list.filter(r => r.lastHour).length : '-')}
       </tbody></table></div></section>
     <section class="panel"><h3>Customer terbanyak</h3>${shown.length ? `<ol class="sm-rank">${shown.map(([name, n]) => `<li><span>${esc(name)}</span><b>${n} truk</b><i style="width:${Math.round(100 * n / shown[0][1])}%"></i></li>`).join('')}</ol>${rest ? `<p class="sm-note">${top.length - 8} customer lain: ${rest} truk.</p>` : ''}` : '<p class="sm-note">Tidak ada truk pada jam yang dipilih.</p>'}</section>`;
 }
@@ -2194,7 +2198,7 @@ VIEWS.summary = {
       <div class="sm-chips" role="group" aria-label="Periode">${chips('mode', [['this', 'Bulan ini'], ['last', 'Bulan lalu'], ['month', 'Pilih bulan'], ['range', 'Rentang tanggal']])}</div>
       <div class="sm-fields" id="smMonthBox">${field('Bulan', 'month', 'month')}</div>
       <div class="sm-fields" id="smDateBox">${field('Dari tanggal', 'date', 'from')}${field('Sampai tanggal', 'date', 'to')}</div>
-      <div class="sm-chips" role="group" aria-label="Jam datang">${chips('hours', [['all', 'Semua jam'], ['s1', 'Shift 1'], ['s2', 'Shift 2'], ['luar', 'Di luar shift'], ['lembur', 'Lembur'], ['custom', 'Pilih jam']])}</div>
+      <div class="sm-chips" role="group" aria-label="Jam datang">${chips('hours', [['all', 'Semua jam'], ['s1', 'Shift 1'], ['s2', 'Shift 2'], ['s3', 'Shift 3'], ['luar', 'Di luar shift'], ['lembur', 'Lembur'], ['custom', 'Pilih jam']])}</div>
       <div class="sm-fields" id="smTimeBox">${field('Dari jam', 'time', 'h1')}${field('Sampai sebelum jam', 'time', 'h2')}</div>
       <p class="sm-note" id="smRange" role="status"></p></div>
       <div id="smBody"></div>`;
