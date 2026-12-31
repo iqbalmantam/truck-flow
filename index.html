@@ -2217,7 +2217,7 @@ function sumDraw(box) {
     x.cls = x.h === 12 || x.h === 18 ? 'brk' : x.h >= 9 && x.h < 17 ? 's1' : x.h >= 17 || x.h < 1 ? 's2' : 's3'; });
 
   const hariAda = new Set(cur.map(r => r.date)).size;
-  const sumAngka = v => v.toFixed(1).replace('.', ',');
+  const sumAngka = v => String(Math.round(v));
   const menit = v => (isFinite(v) ? Math.round(v) : '-');     // satuan ada di judul kolom supaya muat di HP
   const byTruck = new Map();
   cur.forEach(r => {
