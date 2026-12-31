@@ -236,7 +236,7 @@ body.full .panel .ship{display:block;max-height:none;border:0}
 <main class="stage" id="stage">
   <div class="view" id="view">
     <canvas id="scene" role="img" aria-label="Peta isometrik gudang TRCM: dock, truk, dan forklift sesuai status ticket"></canvas>
-    <div class="legend" id="legend" title="Batas: antre 30/60 mnt, bongkar 45/60 mnt, selesai belum keluar 10/20 mnt"><span><i style="--c:var(--green)"></i>Normal</span><span><i style="--c:#e9b020"></i>Perhatian</span><span><i style="--c:#d8432f"></i>Terlambat</span><span id="cuaca" hidden></span></div>
+    <div class="legend" id="legend" title="Batas: antre 30/60 mnt, bongkar 45/60 mnt, selesai belum keluar 10/20 mnt"><span><i style="--c:var(--green)"></i>Normal</span><span><i style="--c:#e9b020"></i>Perhatian</span><span><i style="--c:#d8432f"></i>Terlambat</span></div>
     <div class="ctrl left">
       <button id="rot" class="txt" type="button" aria-pressed="false" title="Ganti sisi tampak gudang">Depan</button>
       <button id="tod" class="txt" type="button" title="Waktu: Auto (ikut jam WIB) / Siang / Sore / Malam">Auto</button>
@@ -2382,7 +2382,6 @@ var TENANG=window.matchMedia('(prefers-reduced-motion:reduce)').matches;
 function setCuaca(kode,teks,sumber){
   HUJAN.lv=({60:1,61:1,63:2,65:3,95:2,96:3,99:3})[kode]||0;
   HUJAN.petir=kode===17||kode>=95;
-  var el=$('#cuaca'); el.hidden=!teks; el.textContent=teks?teks+' · '+sumber:'';
 }
 function pakaiPrakiraan(list){
   var kini=Date.now(), pilih=null, jarak=3*3600e3;            // abaikan prakiraan yang selisihnya lebih dari 3 jam
