@@ -1074,7 +1074,34 @@ function summaryData_(from, to) {
     .map(function (t) {
       return { createdAt: t.createdAt, startAt: t.startAt, finishAt: t.finishAt, outAt: t.outAt, status: t.status, customer: t.customer };
     });
-  return { tickets: rows, holidays: holidays_(), serverNow: nowStr_() };
+  return { tickets: rows, plans: planCounts_(from, to), holidays: holidays_(), serverNow: nowStr_() };
+}
+
+// Jumlah appointment (tanpa yang dibatalkan) per tanggal dari..sampai: plan Admin di aplikasi + ALL OPS.
+// null kalau tidak bisa dibaca, supaya Summary tetap tampil.
+function planCounts_(from, to) {
+  const n = {};
+  const tambah = function (d, status) { if (d >= from && d <= to && status !== 'Cancelled') n[d] = (n[d] || 0) + 1; };
+  try {
+    readRows_(sheet_(SHEETS.PLAN), HEADERS.Admin_Plan.length).map(toPlan_).forEach(function (p) { if (p.no) tambah(p.tanggal, p.statusPlan); });
+    const ss = SpreadsheetApp.openById(SOURCE_PLAN.id), sh = ss.getSheetByName(SOURCE_PLAN.sheet);
+    const last = sh.getLastRow();
+    if (last >= 2) {
+      const tz = ss.getSpreadsheetTimeZone();
+      // kolom tanggal dulu, lalu hanya blok baris yang masuk rentang
+      const dates = sh.getRange(2, SRC.DATE + 1, last - 1, 1).getValues().map(function (r) { return srcDate_(r[0], tz); });
+      let lo = 0, hi = -1;
+      dates.forEach(function (d, i) { if (d && d >= from && d <= to) { if (hi < 0) lo = i; hi = i; } });
+      if (hi >= 0) sh.getRange(2 + lo, 1, hi - lo + 1, SRC.STATUS + 1).getValues().forEach(function (v) {
+        const p = toSourcePlan_(v, tz);
+        if (p.tanggal && p.customer) tambah(p.tanggal, p.statusPlan);
+      });
+    }
+  } catch (e) {
+    console.error(e);
+    return null;
+  }
+  return n;
 }
 
 // Komentar pada from..to (terbaru di atas, maks 200) beserta ticket-nya, termasuk yang sudah keluar / dibatalkan

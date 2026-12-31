@@ -354,6 +354,8 @@ details.fold[open] summary .chev{transform:rotate(90deg)}
 .col{min-width:0}
 .tk-in{overflow-wrap:anywhere}                      /* nomor PO panjang tanpa spasi tidak boleh melebarkan kartu */
 .coltabs{display:none}
+.rail-cap{margin:0 0 4px;text-align:center;font-size:12px;font-weight:600;color:var(--muted)}
+@media(max-width:599px){.rail.periode .cnt{font-size:22px}}   /* total sebulan bisa 3-4 angka */
 @media(max-width:399px){.tabs:has(.tab:nth-child(5)) .tab{font-size:11.5px;white-space:nowrap}}   /* Security: 5 menu di HP kecil */
 .nt-list{display:grid;gap:8px;grid-template-columns:minmax(0,1fr);max-width:760px}
 .nt-day{font-family:var(--fd);font-size:20px;margin:8px 0 0}
@@ -785,6 +787,7 @@ html.live-full .livewrap{position:fixed;top:env(safe-area-inset-top);right:env(s
 
 <div class="wrap">
   <section class="rail" id="rail" aria-label="Alur proses truk" hidden>
+    <p class="rail-cap" id="railCap" hidden></p>
     <ol>
       <li class="node n1" style="--i:0"><span class="num">1</span><span class="cnt" id="cnt1">0</span><span class="nm"><span class="full">Appointment</span><span class="short">Plan</span></span><span class="who">Admin</span></li>
       <li class="node n2" style="--i:1"><span class="num">2</span><span class="cnt" id="cnt2">0</span><span class="nm"><span class="full">Create Ticket</span><span class="short">Ticket</span></span><span class="who">Security</span></li>
@@ -1200,7 +1203,8 @@ const Demo = (() => {
       .filter(c => c.at.slice(0, 10) >= d.from && c.at.slice(0, 10) <= d.to).sort((a, b) => b.at.localeCompare(a.at));
     return { items, tickets: db.tickets.filter(t => items.some(c => c.ticketId === t.ticketId)) };
   };
-  actions.summary = d => ({ tickets: db.tickets.filter(t => t.status !== ST.VOID && String(t.createdAt).slice(0, 10) >= d.from), holidays: db.holidays || [], serverNow: nowStr() });
+  actions.summary = d => ({ plans: db.plans.filter(p => p.statusPlan !== 'Cancelled' && p.tanggal >= d.from && p.tanggal <= d.to)
+      .reduce((n, p) => ((n[p.tanggal] = (n[p.tanggal] || 0) + 1), n), {}), tickets: db.tickets.filter(t => t.status !== ST.VOID && String(t.createdAt).slice(0, 10) >= d.from), holidays: db.holidays || [], serverNow: nowStr() });
   return {
     call(req) {
       return new Promise(resolve => setTimeout(() => {
@@ -1334,6 +1338,7 @@ function counts() {
   };
 }
 function countTo(el, to) {
+  if (typeof to !== 'number') { el.dataset.v = 0; el.textContent = to; return; }
   const from = Number(el.dataset.v || 0); el.dataset.v = to;
   if (from === to || matchMedia('(prefers-reduced-motion:reduce)').matches) { el.textContent = to; return; }
   const t0 = performance.now(), d = 450;
@@ -1341,7 +1346,10 @@ function countTo(el, to) {
   requestAnimationFrame(step);
 }
 function updateRail() {
-  const c = counts(), mine = S.role ? ROLES[S.role].steps : [];
+  const periode = S.tab === 'summary';                 // di Summary angkanya mengikuti periode, bukan hari ini
+  const c = periode ? (SumUI.rail || { 1: '–', 2: '–', 3: '–', 4: '–', 5: '–' }) : counts(), mine = S.role ? ROLES[S.role].steps : [];
+  $('#railCap').hidden = !periode; $('#rail').classList.toggle('periode', periode);
+  if (periode) $('#railCap').textContent = SumUI.rail ? SumUI.rail.cap : 'Menghitung angka periode…';
   for (let n = 1; n <= 5; n++) {
     countTo($('#cnt' + n), c[n]);
     $('#rail .n' + n).classList.toggle('mine', mine.includes(n));
@@ -1989,7 +1997,8 @@ const Sum = (() => {
   function row(t, hol, now) {
     const jam = v => (/\d:\d\d/.test(rapi(v)) ? ms(rapi(v)) : NaN);      // tanpa jam = data tidak lengkap
     const c = jam(t.createdAt), s = jam(t.startAt), f = jam(t.finishAt), o = jam(t.outAt), p = place(t.createdAt, hol, t.customer);
-    const r = { ...p, customer: String(t.customer || '').trim() || 'Tanpa customer', state: 'incomplete' };
+    const r = { ...p, customer: String(t.customer || '').trim() || 'Tanpa customer', state: 'incomplete',
+      started: !!t.startAt, finished: !!t.finishAt, out_: t.status === ST.OUT };
     if (t.status === ST.OUT) {
       if (s >= c && f >= s && o >= f && o - c <= DAY) {
         r.state = 'ok';
@@ -2046,7 +2055,7 @@ const Sum = (() => {
 /*/SUM-LOGIC*/
 
 /* ----- Summary (semua role) ----- */
-const SumUI = { mode: 'this', month: '', from: '', to: '', hours: 'all', h1: '08:30', h2: '17:00', data: null, key: '', at: 0, error: '', cache: {}, jalan: {}, awal: false };
+const SumUI = { mode: 'this', month: '', from: '', to: '', hours: 'all', h1: '08:30', h2: '17:00', data: null, key: '', at: 0, error: '', rail: null, cache: {}, jalan: {}, awal: false };
 const SUM_BULAN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 const sumTgl = d => `${+d.slice(8)} ${SUM_BULAN[+d.slice(5, 7) - 1]} ${d.slice(0, 4)}`;
 const sumMin = v => (isFinite(v) ? `${Math.round(v)} mnt` : '-');
@@ -2114,11 +2123,14 @@ function sumTrend(rows, p) {
 }
 function sumRender() {
   const box = $('#smBody'); if (!box) return;
+  SumUI.rail = null;
   try { sumDraw(box); }
   catch (e) {                                          // jangan diam di "Menghitung…"
     console.error(e);
+    SumUI.rail = null;
     box.innerHTML = `<div class="empty"><b>Summary belum bisa ditampilkan</b><span>${esc(e.message)}</span><button class="btn btn-ghost btn-sm" data-sm="reload">Coba lagi</button></div>`;
   }
+  if (S.tab === 'summary') updateRail();
 }
 function sumDraw(box) {
   const p = sumPeriod();
@@ -2131,6 +2143,11 @@ function sumDraw(box) {
   const byHour = r => Sum.hourMatch(r, SumUI.hours, SumUI.h1, SumUI.h2);
   const period = all.filter(r => inRange(r, p.from, p.to)), cur = period.filter(byHour);
   const a = Sum.stats(cur), b = Sum.stats(all.filter(r => inRange(r, p.pFrom, p.pTo) && byHour(r)));
+  /* lima kotak di atas: appointment pada periode, lalu berapa ticket periode ini yang sudah sampai tiap tahap */
+  const plans = SumUI.data.plans, janji = plans && SumUI.hours === 'all'    // appointment belum punya jam datang, jadi tidak ikut filter jam
+    ? Object.keys(plans).reduce((n, k) => (k >= p.from && k <= p.to ? n + plans[k] : n), 0) : '–';
+  SumUI.rail = { 1: janji, 2: cur.length, 3: cur.filter(r => r.started).length, 4: cur.filter(r => r.finished).length, 5: cur.filter(r => r.out_).length,
+    cap: `Total ${sumTgl(p.from)} – ${sumTgl(p.to)}${SumUI.hours === 'all' ? '' : ', sesuai filter jam'}` };
   if (!period.length) { box.innerHTML = '<div class="empty"><b>Belum ada ticket pada periode ini</b><span>Pilih bulan atau rentang tanggal lain.</span></div>'; return; }
 
   const kpi = (label, value, note) => `<div class="kpi"><span>${label}</span><b>${value}</b>${note}</div>`;
