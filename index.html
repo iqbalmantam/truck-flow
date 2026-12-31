@@ -720,6 +720,9 @@ html.live-full .livewrap{position:fixed;top:env(safe-area-inset-top);right:env(s
 .sm-legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12px;color:var(--tx2);margin:10px 0 4px}
 .sm-legend span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;background:var(--blue)}
 .sm-more{width:100%;margin-top:10px}
+.sm-excel{margin-bottom:12px}
+.sm-excel[disabled]{cursor:not-allowed}
+@media(max-width:599px){.sm-excel{width:100%}}
 .sm-table{width:100%;border-collapse:collapse;font-size:14px}
 .sm-table td{white-space:nowrap}
 .sm-table th,.sm-table td{padding:7px 3px;border-bottom:1px solid var(--line);text-align:right;vertical-align:top}
@@ -2032,7 +2035,8 @@ const Sum = (() => {
         r.nq = netMin(c, s, hol); r.nw = netMin(s, f, hol); r.no = netMin(f, o, hol);
       }
     } else if (now - c <= DAY) r.state = 'active';
-    Object.assign(r, { id: t.ticketId || '', plat: t.noPlat || '', driver: t.driver || '', status: t.status, at: String(t.createdAt || '') });
+    Object.assign(r, { id: t.ticketId || '', plat: t.noPlat || '', driver: t.driver || '', status: t.status, at: String(t.createdAt || ''),
+      times: [c, s, f, o] });
     if (r.state === 'incomplete') r.why = alasan(t, c, s, f, o);
     const brk = dayType(p.date, hol) === 'kerja' && BREAK.some(([x, y]) => p.min >= x && p.min < y);
     const S = SHIFT[dayType(p.date, hol)], m = p.shift === 's2' && p.min < 60 ? p.min + 1440 : p.min;
@@ -2081,7 +2085,7 @@ const Sum = (() => {
 /*/SUM-LOGIC*/
 
 /* ----- Summary (semua role) ----- */
-const SumUI = { mode: 'this', month: '', from: '', to: '', hours: 'all', h1: '08:30', h2: '17:00', data: null, key: '', at: 0, error: '', rail: null, cust: '', rinci: [], cache: {}, jalan: {}, jenisAll: false, awal: false };
+const SumUI = { mode: 'this', month: '', from: '', to: '', hours: 'all', h1: '08:30', h2: '17:00', data: null, key: '', at: 0, error: '', rail: null, cust: '', rinci: [], cache: {}, jalan: {}, jenisAll: false, awal: false, lap: null };
 const SUM_BULAN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 const sumTgl = d => `${+d.slice(8)} ${SUM_BULAN[+d.slice(5, 7) - 1]} ${d.slice(0, 4)}`;
 const sumMin = v => (isFinite(v) ? `${Math.round(v)} mnt` : '-');
@@ -2149,13 +2153,14 @@ function sumTrend(rows, p) {
 }
 function sumRender() {
   const box = $('#smBody'); if (!box) return;
-  SumUI.rail = null;
+  SumUI.rail = null; SumUI.lap = null;
   try { sumDraw(box); }
   catch (e) {                                          // jangan diam di "Menghitung…"
     console.error(e);
-    SumUI.rail = null;
+    SumUI.rail = null; SumUI.lap = null;
     box.innerHTML = `<div class="empty"><b>Summary belum bisa ditampilkan</b><span>${esc(e.message)}</span><button class="btn btn-ghost btn-sm" data-sm="reload">Coba lagi</button></div>`;
   }
+  const simpan = $('#smExcel'); if (simpan) simpan.disabled = !(SumUI.lap && SumUI.lap.rows.length);
   if (S.tab === 'summary') updateRail();
 }
 /* satu jenis truk sering ditulis beda-beda (terutama dari ALL OPS): disatukan di tampilan saja, Sheet tidak diubah */
@@ -2196,6 +2201,7 @@ function sumDraw(box) {
   SumUI.rail = { 1: janji, 2: cur.length, 3: cur.filter(r => r.started).length, 4: cur.filter(r => r.finished).length, 5: cur.filter(r => r.out_).length,
     cap: `Total ${SumUI.cust ? SumUI.cust + ', ' : ''}${sumTgl(p.from)} – ${sumTgl(p.to)}${SumUI.hours === 'all' ? '' : ', sesuai filter jam'}` };
   SumUI.rinci = cur.filter(r => r.state !== 'ok').sort((x, y) => y.at.localeCompare(x.at));
+  SumUI.lap = { p, rows: cur, stats: a };          // isi laporan Excel = persis yang tampil
   if (!period.length) { box.innerHTML = `<div class="empty"><b>Belum ada ticket pada periode ini</b><span>Pilih bulan atau rentang tanggal lain${SumUI.cust ? ', atau pilih Semua customer' : ''}.</span></div>`; return; }
 
   const kpi = (label, value, note) => `<div class="kpi"><span>${label}</span><b>${value}</b>${note}</div>`;
@@ -2284,6 +2290,112 @@ async function sumBukaTicket(btn) {
   } catch (e) { toast('Ticket gagal dibuka. ' + e.message); }
   btn.disabled = false;
 }
+/* ----- Simpan laporan Excel (.xlsx dibuat di browser, tanpa pustaka luar) ----- */
+const XL_CRC = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+function xlZip(files) {                                // zip tanpa kompresi
+  const enc = new TextEncoder(), out = [], dir = [];
+  let at = 0;
+  const head = (sig, n, extra) => { const b = new DataView(new ArrayBuffer(n)); b.setUint32(0, sig, true); extra(b); return new Uint8Array(b.buffer); };
+  files.forEach(([name, text]) => {
+    const nm = enc.encode(name), data = enc.encode(text);
+    let c = 0xffffffff; for (let i = 0; i < data.length; i++) c = XL_CRC[(c ^ data[i]) & 255] ^ (c >>> 8); c = (c ^ 0xffffffff) >>> 0;
+    const isi = (b, o) => { b.setUint16(o, 20, true); b.setUint16(o + 2, 0x800, true); b.setUint16(o + 8, 0x21, true);
+      b.setUint32(o + 10, c, true); b.setUint32(o + 14, data.length, true); b.setUint32(o + 18, data.length, true); b.setUint16(o + 22, nm.length, true); };
+    out.push(head(0x04034b50, 30, b => isi(b, 4)), nm, data);
+    dir.push(head(0x02014b50, 46, b => { b.setUint16(4, 20, true); isi(b, 6); b.setUint32(42, at, true); }), nm);
+    at += 30 + nm.length + data.length;
+  });
+  const size = dir.reduce((n, x) => n + x.length, 0);
+  const end = head(0x06054b50, 22, b => { b.setUint16(8, files.length, true); b.setUint16(10, files.length, true); b.setUint32(12, size, true); b.setUint32(16, at, true); });
+  return new Blob([...out, ...dir, end], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+}
+/* sheets: [{ name, cols: [lebar], rows: [[nilai | {v, s}]], head: nomor baris judul kolom }] */
+function xlBook(sheets) {
+  const x = v => String(v).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const col = i => (i >= 26 ? col(Math.floor(i / 26) - 1) : '') + String.fromCharCode(65 + (i % 26));
+  const cell = (v, r, i, head) => {
+    const o = v && typeof v === 'object' ? v : { v, s: head ? 1 : 0 };
+    if (o.v === undefined || o.v === null || o.v === '' || (typeof o.v === 'number' && !isFinite(o.v))) return '';
+    const ref = `r="${col(i)}${r}" s="${o.s || 0}"`;
+    return typeof o.v === 'number' ? `<c ${ref}><v>${o.v}</v></c>` : `<c ${ref} t="inlineStr"><is><t xml:space="preserve">${x(o.v)}</t></is></c>`;
+  };
+  const XML = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>', NS = 'http://schemas.openxmlformats.org';
+  const sheetXml = sh => `${XML}<worksheet xmlns="${NS}/spreadsheetml/2006/main">
+<sheetViews><sheetView workbookViewId="0">${sh.head ? `<pane ySplit="${sh.head}" topLeftCell="A${sh.head + 1}" activePane="bottomLeft" state="frozen"/>` : ''}</sheetView></sheetViews>
+<cols>${sh.cols.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('')}</cols>
+<sheetData>${sh.rows.map((row, r) => `<row r="${r + 1}">${row.map((v, i) => cell(v, r + 1, i, r + 1 === sh.head)).join('')}</row>`).join('')}</sheetData>
+${sh.head && sh.rows.length > sh.head ? `<autoFilter ref="A${sh.head}:${col(sh.cols.length - 1)}${sh.rows.length}"/>` : ''}</worksheet>`;
+  const styles = `${XML}<styleSheet xmlns="${NS}/spreadsheetml/2006/main"><numFmts count="2"><numFmt numFmtId="164" formatCode="dd/mm/yyyy"/><numFmt numFmtId="165" formatCode="dd/mm/yyyy hh:mm"/></numFmts>
+<fonts count="3"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font><font><b/><sz val="14"/><name val="Calibri"/></font></fonts>
+<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF0B1A2E"/></patternFill></fill></fills>
+<borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="5"><xf/>
+<xf fontId="1" fillId="2" applyFont="1" applyFill="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>
+<xf numFmtId="164" applyNumberFormat="1" applyAlignment="1"><alignment horizontal="left"/></xf>
+<xf numFmtId="165" applyNumberFormat="1" applyAlignment="1"><alignment horizontal="left"/></xf>
+<xf fontId="2" applyFont="1"/></cellXfs></styleSheet>`;
+  const R = `${NS}/officeDocument/2006/relationships`, T = 'application/vnd.openxmlformats-officedocument.spreadsheetml';
+  return xlZip([
+    ['[Content_Types].xml', `${XML}<Types xmlns="${NS}/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="${T}.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="${T}.styles+xml"/>${sheets.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="${T}.worksheet+xml"/>`).join('')}</Types>`],
+    ['_rels/.rels', `${XML}<Relationships xmlns="${NS}/package/2006/relationships"><Relationship Id="rId1" Type="${R}/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
+    ['xl/workbook.xml', `${XML}<workbook xmlns="${NS}/spreadsheetml/2006/main" xmlns:r="${R}"><sheets>${sheets.map((sh, i) => `<sheet name="${x(sh.name)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets></workbook>`],
+    ['xl/_rels/workbook.xml.rels', `${XML}<Relationships xmlns="${NS}/package/2006/relationships">${sheets.map((_, i) => `<Relationship Id="rId${i + 1}" Type="${R}/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')}<Relationship Id="rId${sheets.length + 1}" Type="${R}/styles" Target="styles.xml"/></Relationships>`],
+    ['xl/styles.xml', styles],
+    ...sheets.map((sh, i) => [`xl/worksheets/sheet${i + 1}.xml`, sheetXml(sh)])
+  ]);
+}
+/* susun isi laporan dari ticket yang sedang tampil (periode, jam, dan customer terpilih) */
+function sumSheets({ p, rows, stats }) {
+  const tgl = d => ({ v: Sum.day(d) / 86400000 + 25569, s: 2 });
+  const waktu = t => (isFinite(t) ? { v: t / 86400000 + 25569, s: 3 } : '');
+  const bulat = v => (isFinite(v) ? Math.round(v) : '');
+  const SHIFT = { s1: 'Shift 1', s2: 'Shift 2', s3: 'Shift 3', luar: 'Di luar shift', lembur: 'Lembur' };
+  const jam = SumUI.hours === 'all' ? 'Semua jam' : SumUI.hours === 'custom' ? `${SumUI.h1} sampai sebelum ${SumUI.h2}` : SHIFT[SumUI.hours];
+  const data = r => (r.state === 'ok' ? 'Lengkap' : r.state === 'active' ? 'Masih berjalan' : r.why);
+  const urut = [...rows].sort((a, b) => a.at.localeCompare(b.at));
+  /* satu tabel rekap: jumlah truk dan rata-rata menit per kelompok */
+  const rekap = (name, judul, kunci, nilai, sortir) => {
+    const map = new Map();
+    urut.forEach(r => { const k = kunci(r); if (!map.has(k)) map.set(k, [nilai(r), []]); map.get(k)[1].push(r); });
+    return { name, head: 1, cols: [34, 12, 14, 16, 22, 18, 16],
+      rows: [[judul, 'Jumlah truk', 'Antre (mnt)', 'Bongkar (mnt)', 'Selesai-keluar (mnt)', 'Di lokasi (mnt)', 'Tidak lengkap'],
+        ...[...map.values()].sort(sortir).map(([label, list]) => { const st = Sum.stats(list);
+          return [label, list.length, bulat(st.queue), bulat(st.work), bulat(st.out), bulat(st.stay), st.incomplete]; })] };
+  };
+  const terbanyak = (a, b) => b[1].length - a[1].length;
+  const hariAda = new Set(rows.map(r => r.date)).size;
+  return [
+    { name: 'Ringkasan', cols: [30, 34], rows: [
+      [{ v: 'Laporan TRCM Warehouse Truck Flow', s: 4 }], [],
+      ['Dari tanggal', tgl(p.from)], ['Sampai tanggal', tgl(p.to)], ['Jam datang', jam], ['Customer', SumUI.cust || 'Semua customer'], [],
+      ...(SumUI.rail && typeof SumUI.rail[1] === 'number' ? [['Appointment (plan)', SumUI.rail[1]]] : []),
+      ['Total truk', stats.total], ['Hari yang ada truk', hariAda], ['Rata-rata truk per hari', hariAda ? Math.round(rows.length / hariAda) : ''],
+      ['Rata-rata antre (mnt)', bulat(stats.queue)], ['Rata-rata bongkar / muat (mnt)', bulat(stats.work)],
+      ['Rata-rata selesai sampai keluar (mnt)', bulat(stats.out)], ['Rata-rata di lokasi (mnt)', bulat(stats.stay)],
+      ['Data lengkap', stats.ok], ['Data tidak lengkap', stats.incomplete], ['Masih berjalan', stats.active], [],
+      ['Rata-rata hanya dari data lengkap.']] },
+    { name: 'Daftar Truk', head: 1, cols: [13, 20, 13, 18, 34, 20, 13, 17, 17, 17, 17, 17, 12, 13, 14, 13, 44],
+      rows: [['Tanggal kerja', 'Ticket ID', 'No Plat', 'Driver', 'Customer', 'Jenis truk', 'Shift', 'Status', 'Ticket dibuat', 'Mulai bongkar', 'Selesai bongkar', 'Truck Out',
+        'Antre (mnt)', 'Bongkar (mnt)', 'Selesai-keluar (mnt)', 'Di lokasi (mnt)', 'Keterangan data'],
+      ...urut.map(r => [tgl(r.date), r.id, r.plat, r.driver, r.customer, sumNamaJenis(r.truck), SHIFT[r.shift], r.status, ...r.times.map(waktu),
+        bulat(r.queue), bulat(r.work), bulat(r.out), bulat(r.total), data(r)])] },
+    rekap('Per Hari', 'Tanggal kerja', r => r.date, r => tgl(r.date), (a, b) => a[0].v - b[0].v),
+    rekap('Per Customer', 'Customer', r => r.customer.toLowerCase(), r => r.customer, terbanyak),
+    rekap('Per Jenis Truk', 'Jenis truk', r => sumKunciJenis(sumNamaJenis(r.truck)), r => sumNamaJenis(r.truck), terbanyak)
+  ];
+}
+function sumExcel() {
+  if (!SumUI.lap || !SumUI.lap.rows.length) return;
+  try {
+    const { p } = SumUI.lap;
+    const cust = SumUI.cust ? '_' + SumUI.cust.replace(/[^\p{L}\p{N}]+/gu, '_').replace(/^_|_$/g, '') : '';
+    const nama = `TRCM_Laporan_${p.from}_sd_${p.to}${cust}.xlsx`;
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(xlBook(sumSheets(SumUI.lap))); a.download = nama;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 30e3);
+    toast(`Laporan diunduh: ${nama}`);
+  } catch (e) { console.error(e); toast('Laporan gagal dibuat. ' + e.message); }
+}
 function sumControls() {
   document.querySelectorAll('[data-sm="mode"]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === SumUI.mode)));
   document.querySelectorAll('[data-sm="hours"]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === SumUI.hours)));
@@ -2302,7 +2414,8 @@ VIEWS.summary = {
       <div class="sm-chips" role="group" aria-label="Jam datang">${chips('hours', [['all', 'Semua jam'], ['s1', 'Shift 1'], ['s2', 'Shift 2'], ['s3', 'Shift 3'], ['luar', 'Di luar shift'], ['lembur', 'Lembur'], ['custom', 'Pilih jam']])}</div>
       <div class="sm-fields" id="smTimeBox">${field('Dari jam', 'time', 'h1')}${field('Sampai sebelum jam', 'time', 'h2')}</div>
       <div class="sm-fields"><label class="sm-cust">Customer<select class="inp" id="smCust"><option value="">Semua customer</option></select></label></div>
-      <p class="sm-note" id="smRange" role="status"></p></div>
+      <p class="sm-note" id="smRange" role="status"></p>
+      <button type="button" class="btn btn-ghost btn-sm sm-excel" id="smExcel" disabled><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"/></svg>Simpan Excel</button></div>
       <div id="smBody"></div>`;
   },
   mount() {
@@ -2318,6 +2431,7 @@ VIEWS.summary = {
       SumUI[k] = e.target.value;
       if (k === 'h1' || k === 'h2') sumRender(); else sumLoad();
     });
+    $('#smExcel').addEventListener('click', sumExcel);
     $('#smBody').addEventListener('click', e => {
       if (e.target.closest('[data-sm="reload"]')) sumLoad(true);
       if (e.target.closest('[data-sm="rincian"]')) sumRincian();
