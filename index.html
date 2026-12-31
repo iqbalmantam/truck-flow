@@ -719,6 +719,7 @@ html.live-full .livewrap{position:fixed;top:env(safe-area-inset-top);right:env(s
 .sm-bar.brk i,.sm-legend .brk::before{background:repeating-linear-gradient(45deg,var(--orange) 0 3px,transparent 3px 5px);box-shadow:0 0 0 1px var(--orange) inset}
 .sm-legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12px;color:var(--tx2);margin:10px 0 4px}
 .sm-legend span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;background:var(--blue)}
+.sm-more{width:100%;margin-top:10px}
 .sm-table{width:100%;border-collapse:collapse;font-size:14px}
 .sm-table td{white-space:nowrap}
 .sm-table th,.sm-table td{padding:7px 3px;border-bottom:1px solid var(--line);text-align:right;vertical-align:top}
@@ -2089,7 +2090,7 @@ const Sum = (() => {
 /*/SUM-LOGIC*/
 
 /* ----- Summary (semua role) ----- */
-const SumUI = { mode: 'this', month: '', from: '', to: '', hours: 'all', h1: '08:30', h2: '17:00', data: null, key: '', at: 0, error: '', rail: null, cust: '', rinci: [], cache: {}, jalan: {}, awal: false };
+const SumUI = { mode: 'this', month: '', from: '', to: '', hours: 'all', h1: '08:30', h2: '17:00', data: null, key: '', at: 0, error: '', rail: null, cust: '', rinci: [], cache: {}, jalan: {}, jenisAll: false, awal: false };
 const SUM_BULAN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 const sumTgl = d => `${+d.slice(8)} ${SUM_BULAN[+d.slice(5, 7) - 1]} ${d.slice(0, 4)}`;
 const sumMin = v => (isFinite(v) ? `${Math.round(v)} mnt` : '-');
@@ -2166,6 +2167,21 @@ function sumRender() {
   }
   if (S.tab === 'summary') updateRail();
 }
+/* satu jenis truk sering ditulis beda-beda (terutama dari ALL OPS): disatukan di tampilan saja, Sheet tidak diubah */
+const JENIS_ALIAS = { 'motorcycle': 'Motor', 'cdd-cold diesel double': 'CDD', 'cde-cold diesel engkel': 'CDE',
+  'container 20 feet': '20 Feet Container', 'container 40 feet': '40 Feet Container' };
+const sumKunciJenis = n => String(n).trim().replace(/\s+/g, ' ').toLowerCase();
+const sumNamaJenis = n => JENIS_ALIAS[sumKunciJenis(n)] || TRUCK_TYPES.find(t => sumKunciJenis(t) === sumKunciJenis(n)) || String(n).trim().replace(/\s+/g, ' ');
+const sumJenisLabel = n => (SumUI.jenisAll ? 'Tampilkan 5 teratas saja' : `Tampilkan ${n} jenis lainnya`);
+/* buka / lipat baris tanpa menggambar ulang, supaya fokus dan posisi layar tetap */
+function sumJenis(btn) {
+  SumUI.jenisAll = !SumUI.jenisAll;
+  const panel = btn.closest('.panel');
+  panel.querySelectorAll('.sm-extra').forEach(tr => { tr.hidden = !SumUI.jenisAll; });
+  btn.setAttribute('aria-expanded', String(SumUI.jenisAll));
+  btn.textContent = sumJenisLabel(+btn.dataset.n);
+  if (!SumUI.jenisAll) btn.scrollIntoView({ block: 'nearest' });
+}
 function sumDraw(box) {
   const p = sumPeriod();
   $('#smRange').textContent = p.from <= p.to ? `${sumTgl(p.from)} – ${sumTgl(p.to)}, dibanding ${sumTgl(p.pFrom)} – ${sumTgl(p.pTo)}` : '';
@@ -2204,8 +2220,13 @@ function sumDraw(box) {
   const sumAngka = v => v.toFixed(1).replace('.', ',');
   const menit = v => (isFinite(v) ? Math.round(v) : '-');     // satuan ada di judul kolom supaya muat di HP
   const byTruck = new Map();
-  cur.forEach(r => { if (!byTruck.has(r.truck)) byTruck.set(r.truck, []); byTruck.get(r.truck).push(r); });
-  const jenis = [...byTruck].sort((x, y) => y[1].length - x[1].length || x[0].localeCompare(y[0]));
+  cur.forEach(r => {
+    const nama = sumNamaJenis(r.truck), k = sumKunciJenis(nama);     // beda huruf besar/kecil = jenis yang sama
+    if (!byTruck.has(k)) byTruck.set(k, [nama, []]);
+    byTruck.get(k)[1].push(r);
+  });
+  const jenis = [...byTruck.values()].sort((x, y) => y[1].length - x[1].length || x[0].localeCompare(y[0]));
+  const batasJenis = jenis.length > 6 ? 5 : jenis.length;      // jangan lipat kalau hanya satu baris yang tersembunyi
 
   const cust = new Map();
   semua.filter(r => inRange(r, p.from, p.to) && byHour(r)).forEach(r => cust.set(r.customer, (cust.get(r.customer) || 0) + 1));
@@ -2231,8 +2252,8 @@ function sumDraw(box) {
       <p class="sm-legend"><span class="s1">Shift 1</span><span class="s2">Shift 2</span><span class="s3">Shift 3</span><span class="brk">Jam istirahat</span></p>
       <p class="sm-note">Warna mengikuti jadwal Senin–Jumat.${tanpaJam ? ` ${tanpaJam} ticket tidak masuk grafik ini karena jam datangnya tidak terbaca di Sheet.` : ''}</p></section>
     <section class="panel"><h3>Jenis truk</h3>${jenis.length ? `<div class="sm-scroll" tabindex="0"><table class="sm-table"><thead><tr><th scope="col">Jenis</th><th scope="col">Truk</th><th scope="col">Antre (mnt)</th><th scope="col">Bongkar (mnt)</th><th scope="col">Di lokasi (mnt)</th></tr></thead><tbody>
-      ${jenis.map(([name, list]) => { const st = Sum.stats(list); return `<tr><th scope="row">${esc(name)}</th><td><b>${list.length}</b></td><td>${menit(st.queue)}</td><td>${menit(st.work)}</td><td>${menit(st.stay)}</td></tr>`; }).join('')}
-      </tbody></table></div>` : '<p class="sm-note">Tidak ada truk pada jam yang dipilih.</p>'}</section>
+      ${jenis.map(([name, list], i) => { const st = Sum.stats(list); return `<tr${i < batasJenis ? '' : ` class="sm-extra"${SumUI.jenisAll ? '' : ' hidden'}`}><th scope="row">${esc(name)}</th><td><b>${list.length}</b></td><td>${menit(st.queue)}</td><td>${menit(st.work)}</td><td>${menit(st.stay)}</td></tr>`; }).join('')}
+      </tbody></table></div>${jenis.length > batasJenis ? `<button type="button" class="btn btn-ghost btn-sm sm-more" data-sm="jenis" data-n="${jenis.length - batasJenis}" aria-expanded="${SumUI.jenisAll}">${sumJenisLabel(jenis.length - batasJenis)}</button>` : ''}` : '<p class="sm-note">Tidak ada truk pada jam yang dipilih.</p>'}</section>
     <section class="panel"><h3>Top 10 customer</h3>${SumUI.cust ? '<p class="sm-note">Peringkat semua customer, tidak ikut pilihan di atas.</p>' : ''}${shown.length ? `<ol class="sm-rank">${shown.map(([name, n]) => `<li><span>${esc(name)}</span><b>${n} truk</b><i style="width:${Math.round(100 * n / shown[0][1])}%"></i></li>`).join('')}</ol>${rest ? `<p class="sm-note">${top.length - 10} customer lain: ${rest} truk.</p>` : ''}` : '<p class="sm-note">Tidak ada truk pada jam yang dipilih.</p>'}</section>`;
 }
 /* isi dropdown dari customer yang ada di data; pilihan tetap bertahan saat periode diganti */
@@ -2309,6 +2330,7 @@ VIEWS.summary = {
     $('#smBody').addEventListener('click', e => {
       if (e.target.closest('[data-sm="reload"]')) sumLoad(true);
       if (e.target.closest('[data-sm="rincian"]')) sumRincian();
+      const more = e.target.closest('[data-sm="jenis"]'); if (more) sumJenis(more);
     });
     sumLoad(true);
   },
