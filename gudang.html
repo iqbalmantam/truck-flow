@@ -2166,9 +2166,9 @@ function drawBike(b){
   ctx.globalAlpha=1;
 }
 /* ---------- Mobil pribadi: hiasan yang keluar-masuk secara acak ----------
-   Alur: datang dari jalan -> gerbang -> lurus ke arah gedung -> satu belokan -> maju masuk petak -> orangnya ke kantor.
-   Pulang: mundur keluar petak lalu lewat jalur keluar. Hanya satu mobil bermanuver pada satu waktu dan selalu memberi jalan truk. */
-var MOBIL_AX=65, MOBIL_Y_IN=LANE_IN, MOBIL_Y_OUT=LANE_OUT, MOBIL_SPD=6, MOBIL_MUNDUR=1.8;
+   Alur: datang dari jalan -> gerbang -> lurus ke arah gedung -> belok ke parkiran -> mundur masuk petak -> orangnya ke kantor.
+   Pulang: langsung maju keluar petak. Hanya satu mobil bermanuver pada satu waktu dan selalu memberi jalan truk. */
+var MOBIL_AX=65, MOBIL_Y_IN=28.8, MOBIL_Y_OUT=31.5, MOBIL_SPD=6, MOBIL_MUNDUR=1.8;
 var MOBIL_COL=[[225,228,234],[176,52,44],[52,58,68],[40,90,160],[160,168,178],[60,120,96],[122,40,52],[226,168,44]];
 var MOBIL_JENIS=['mpv','mpv','sedan','sedan','hatch','hatch','pickup'];
 /* detik simulasi [lama parkir, lama di luar] menurut jam WIB, supaya siang ramai dan malam sepi */
@@ -2191,19 +2191,20 @@ function petakKosong(){
   var a=CAR_SPOT.map(function(y,i){return i}).filter(function(i){return !isi[i]});
   return a.length?pick(a):-1;
 }
-function parkirkan(m,spot){ m.st='parkir'; m.spot=spot; m.x=70.9; m.y=CAR_SPOT[spot]; m.h=0; m.v=0; m.walk=null; m.sein=0; }
+function parkirkan(m,spot){ m.st='parkir'; m.spot=spot; m.x=70.9; m.y=CAR_SPOT[spot]; m.h=Math.PI; m.v=0; m.walk=null; m.sein=0; }
 function jalurMobil(m,pts,rev,r){ m.rt=mkRoute(r?sampleRoute(cleanPts(pts),r):pts,rev); m.s=0; m.v=0; m.wait=0; }
 function mobilDatang(m,spot){
   var y=CAR_SPOT[spot]; gantiMobil(m); m.spot=spot; m.st='masuk';
-  /* lurus dari gerbang ke arah gedung, satu kali belok menuju parkiran, maju masuk petak */
-  var lurus=sampleRoute(cleanPts([[SPAWN_X,ROAD_Y],[GATE_IN,ROAD_Y],[GATE_IN,MOBIL_Y_IN],[63,MOBIL_Y_IN]]),2.6);
-  jalurMobil(m,lurus.concat(bez([63,MOBIL_Y_IN],[67,MOBIL_Y_IN],[66.5,y],[70.9,y],24).slice(1)),false);
+  /* lurus dari gerbang, belok ke parkiran, lalu mundur supaya moncong menghadap keluar */
+  jalurMobil(m,[[SPAWN_X,ROAD_Y],[GATE_IN,ROAD_Y],[GATE_IN,MOBIL_Y_IN],[MOBIL_AX,MOBIL_Y_IN],[MOBIL_AX,y-3]],false,2.6);
   m.x=SPAWN_X; m.y=ROAD_Y; m.h=Math.PI;
 }
-function mobilMundur(m){ var y=CAR_SPOT[m.spot]; m.st='mundur'; jalurMobil(m,bez([70.9,y],[MOBIL_AX+1,y],[MOBIL_AX,y-.8],[MOBIL_AX,y-3],24),true); }
+function mobilMundur(m){ var y=CAR_SPOT[m.spot]; m.st='mundur'; jalurMobil(m,bez([MOBIL_AX,y-3],[MOBIL_AX,y-.8],[MOBIL_AX+1,y],[70.9,y],24),true); }
 function mobilPergi(m){
   var y=CAR_SPOT[m.spot]; m.st='keluar';
-  jalurMobil(m,[[MOBIL_AX,y-3],[MOBIL_AX,MOBIL_Y_OUT],[GATE_OUT,MOBIL_Y_OUT],[GATE_OUT,ROAD_Y],[EXIT_X,ROAD_Y]],false,2.6);
+  var belok=bez([70.9,y],[MOBIL_AX+1,y],[MOBIL_AX,y+.8],[MOBIL_AX,y+3],16);
+  var sisa=sampleRoute(cleanPts([[MOBIL_AX,y+3],[MOBIL_AX,MOBIL_Y_OUT],[GATE_OUT,MOBIL_Y_OUT],[GATE_OUT,ROAD_Y],[EXIT_X,ROAD_Y]]),2.6);
+  jalurMobil(m,belok.concat(sisa.slice(1)),false);
 }
 /* pengemudi: petak <-> pintu kantor */
 function jalurOrang(spot){ var y=CAR_SPOT[spot]; return mkRoute(cleanPts([[69.8,y+1.1],[68,y+1.1],[66,17.6],[PINTU[0],17.6],PINTU])); }
@@ -2257,9 +2258,10 @@ function updMobil(dt){
         if(libur&&m.t>6) m.t=6;   // hari berganti jadi libur: pulang
         m.t-=dt; if(m.t>0||sibuk||mobilGap>0) break;
         orangMulai(m,-1); sibuk=true; break;
-      case 'masuk': if(!jalanMobil(m,dt,MOBIL_SPD)) break;
+      case 'masuk': if(jalanMobil(m,dt,MOBIL_SPD)) mobilMundur(m); break;
+      case 'mundur':
+        if(!jalanMobil(m,dt,MOBIL_MUNDUR)) break;
         parkirkan(m,m.spot); m.st='sampai'; m.sein=1.8; break;
-      case 'mundur': if(jalanMobil(m,dt,MOBIL_MUNDUR)) mobilPergi(m); break;
       case 'sampai': if(m.sein<=0) orangMulai(m,1); break;
       case 'turun': case 'naik':
         var dir=m.st==='turun'?1:-1; m.u=clamp(m.u+dir*JALAN_SPD*1.6*dt,0,m.kaki.len); setOrang(m,dir);
@@ -2268,7 +2270,7 @@ function updMobil(dt){
         break;
       case 'siap':
         /* keluar petak hanya bila lorong di sekitarnya bebas truk */
-        if(m.sein<=0&&!adaTruk(MOBIL_AX,CAR_SPOT[m.spot]+1.5,4)) mobilMundur(m);
+        if(m.sein<=0&&!adaTruk(MOBIL_AX,CAR_SPOT[m.spot]+1.5,4)) mobilPergi(m);
         break;
       case 'keluar':
         if(jalanMobil(m,dt,MOBIL_SPD)){ m.st='luar'; m.spot=-1; m.t=rnd(tp.luar[0],tp.luar[1]); mobilGap=rnd(3,9); }
