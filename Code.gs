@@ -685,7 +685,7 @@ function dashboard_() {
   const all = readRows_(sheet_(SHEETS.PLAN), HEADERS.Admin_Plan.length).map(toPlan_).concat(sourcePlansCached_());
   const plans = linkTickets_(all, tickets).filter(function (p) { return p.no && p.tanggal >= from; });
 
-  return { plans: plans, tickets: tickets, today: todayStr_(), serverNow: nowStr_() };
+  return { plans: plans, tickets: tickets, today: todayStr_(), serverNow: nowStr_(), holidays: holidays_() };
 }
 
 // ------------------------------------------------------------
