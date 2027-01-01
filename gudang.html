@@ -1139,7 +1139,7 @@ function mulaiAksi(PT,jenis){
   aksiLalu=jenis;
   PT.aksi={jenis:jenis,t:0,fx:dx,fy:dy,ox:ox,oy:oy,dekat:!!AKSI[jenis].objek,obj:AKSI[jenis].objek?{x:PT.x+dx*3,y:PT.y+dy*3,a:1,z:0}:null};
 }
-function selesaiAksi(PT){ var a=PT.aksi; PT.aksi=null; PT.dx=a.fx; PT.dy=a.fy; PT.jongkok=PT.raih=0; PT.mv=false; PT.jeda=rnd(18,40); }
+function selesaiAksi(PT){ var a=PT.aksi; PT.aksi=null; if(a.t>=2&&CERITA[a.jenis]) ACARA.cerita={jenis:a.jenis,idx:PTS.indexOf(PT),sisa:240}; PT.dx=a.fx; PT.dy=a.fy; PT.jongkok=PT.raih=0; PT.mv=false; PT.jeda=rnd(18,40); }
 function jalanAksi(PT,dt){
   var a=PT.aksi, o=a.obj;
   if(patrolBlocked(PT.x,PT.y)){ selesaiAksi(PT); return; }
@@ -1219,11 +1219,111 @@ ACARA.gembok=0; ACARA.ramai=false;
 var RAMAI_MULAI=3, RAMAI_SELESAI=1;
 function bagiTugas(){
   var n=F.tickets.filter(function(k){ return k.status===ST.WAIT||k.status===ST.LOADING||k.status===ST.DONE; }).length;
-  ACARA.ramai=ACARA.ramai?n>RAMAI_SELESAI:n>=RAMAI_MULAI;
+  ACARA.n=n; ACARA.ramai=ACARA.ramai?n>RAMAI_SELESAI:n>=RAMAI_MULAI;
   if(!ACARA.ramai||ACARA.obrol||PTS.some(function(p){return p.misi&&p.misi.jenis==='jaga'})) return;
   var PT=diDepan(); if(PT) beriMisi(PT,'jaga',[[35.6,39.6]]);
 }
+/* dialog saat dua security berpapasan: 4 kalimat bergantian + 1 penutup (tos), dipilih sesuai situasi */
+var DIALOG={
+  serah:[['Sebentar lagi serah terima','Laporan sudah siap','Buku mutasi diisi?','Sudah lengkap'],
+         ['Regu ganti sebentar lagi','Siap, kunci saya data','Senter dikembalikan ya','Siap, dicas dulu'],
+         ['Ada catatan buat regu baru?','Ada, sudah ditulis','Nanti disampaikan','Siap, Pak']],
+  hujan:[['Licin, hati-hati','Siap, jalan pelan','Jas hujan aman?','Aman, agak bocor'],
+         ['Deras juga ya','Iya, cek talang','Dock tidak tergenang?','Masih aman'],
+         ['Sopir diingatkan pelan','Sudah saya sampaikan','Senter jangan basah','Siap, saya lindungi']],
+  ramai:[['Truk mulai banyak','Gerbang saya pantau','Antrean rapi?','Rapi, satu jalur'],
+         ['Dock hampir penuh','Arahkan ke waiting','Surat jalan dicek','Siap, satu-satu'],
+         ['Sopir banyak menunggu','Ingatkan pakai rompi','Dan jangan merokok','Siap, ditegur']],
+  libur:[['Gembok sudah dicek?','Terkunci semua','Pagar belakang?','Aman, tidak ada celah'],
+         ['Libur kok sepi sekali','Justru harus waspada','Motor piket cuma empat','Sudah saya catat'],
+         ['Ada tamu hari ini?','Nihil, Pak','Lampu kantor mati?','Sudah dimatikan']],
+  malam:[['Ngantuk?','Aman, sudah ngopi','Sudut gelap dicek','Siap, saya senter'],
+         ['Dengar suara tadi?','Kucing lewat saja','Yakin cuma kucing?','Hehe, yakin'],
+         ['Dingin ya malam ini','Pakai jaket, Pak','Lampu pagar aman?','Menyala semua'],
+         ['Jam segini rawan','Patroli dirapatkan','HT masih nyala?','Nyala, baterai penuh']],
+  pagi:[['Pagi, sudah sarapan?','Sudah, nasi uduk','Absen karyawan lancar?','Lancar, Pak'],
+        ['Segar pagi ini','Semangat kerja','ID card dicek ya','Siap, semua dicek']],
+  siang:[['Panas sekali ya','Jangan lupa minum','Gantian istirahat?','Siap, Anda dulu'],
+         ['Sudah makan siang?','Belum, habis ini','Saya jaga dulu','Terima kasih, Pak']],
+  sore:[['Karyawan mulai pulang','Parkir motor dipantau','Tas bawaan dicek','Siap, sopan tapi teliti'],
+        ['Sore, aman?','Aman terkendali','Lampu dinyalakan ya','Siap, sebentar lagi']],
+  umum:[['Aman, Pak?','Aman terkendali','Kopi nanti ya','Siap!'],
+        ['Area timur bagaimana?','Bersih, tidak ada apa-apa','APAR sudah dilihat?','Sudah, tekanan aman'],
+        ['Kunci pos di siapa?','Di Danru','Oke, jangan tercecer','Siap!'],
+        ['CCTV normal?','Normal semua','Catat jam patroli','Sudah di buku'],
+        ['Tadi ada tamu vendor','Sudah diberi ID?','Sudah, KTP dititip','Bagus'],
+        ['Keluargamu sehat?','Alhamdulillah sehat','Syukurlah','Salam buat di rumah'],
+        ['Skor bola semalam?','Jangan dibahas','Kalah ya?','Fokus patroli, Pak'],
+        ['Sepatu baru ya?','Iya, masih kaku','Pelan-pelan saja','Siap, lecet dikit']]
+};
+var PENUTUP=['Tos!','Semangat!','Lanjut!','Mantap!','Jaga terus!'], RIWAYAT=[];
+function situasiDialog(){
+  var j=secWIB()/3600;
+  if((j>=7.5&&j<8)||(j>=19.5&&j<20)) return 'serah';
+  var s=[];
+  if(HUJAN.lv) s.push('hujan');
+  if(hariLibur()) s.push('libur');
+  else if((ACARA.n||0)>=2) s.push('ramai');
+  if(malam()) s.push('malam'); else s.push(j<11?'pagi':(j<15?'siang':'sore'));
+  if(Math.random()<.3) return 'umum';
+  return s[Math.floor(Math.random()*s.length)];
+}
+function pilihDialog(){
+  var c=ACARA.cerita, tutup=PENUTUP[Math.floor(Math.random()*PENUTUP.length)];
+  if(c){ ACARA.cerita=null; return CERITA[c.jenis].concat(tutup); }
+  var f=faktaGudang();
+  if(f.length&&Math.random()<.35){ var x=pick(f); return [x[0]+'?','Betul, saya lihat','Aman terkendali?','Aman',tutup]; }
+  var k=situasiDialog();
+  var sisa=DIALOG[k].filter(function(d){ return RIWAYAT.indexOf(d[0])<0; });
+  if(!sisa.length) sisa=DIALOG.umum.filter(function(d){ return RIWAYAT.indexOf(d[0])<0; });
+  var d=sisa[Math.floor(Math.random()*sisa.length)];
+  RIWAYAT.push(d[0]); if(RIWAYAT.length>7) RIWAYAT.shift();
+  return d.concat(PENUTUP[Math.floor(Math.random()*PENUTUP.length)]);
+}
+/* kejadian yang baru dialami satu security, diceritakan saat berpapasan */
+var CERITA={
+  ular:['Tadi ada ular di pagar!','Sudah diusir?','Sudah, kabur keluar','Catat di buku mutasi'],
+  kucing:['Tadi kucing masuk area','Yang oren itu lagi?','Iya, sudah keluar','Hehe, langganan'],
+  ranting:['Ada ranting di jalur','Sudah disingkirkan?','Sudah, jalur bersih','Bagus, truk aman'],
+  sampah:['Tadi ada sampah plastik','Dekat dock?','Di jalur patroli','Nanti saya ingatkan'],
+  periksa:['Tadi ada yang mencurigakan','Apa itu?','Setelah dicek, aman','Tetap dipantau']
+};
+/* data asli gudang: dock yang masih bongkar / selesai dan truk yang menunggu */
+function faktaGudang(){
+  var out=[];
+  F.bays.forEach(function(t,i){
+    if(!t||t.gone) return;
+    var d='Dock '+dockName(BAYS-i);
+    if(t.phase==='working') out.push([d+' masih bongkar','Diterima, pantau terus']);
+    else if(t.phase==='done') out.push([d+' sudah selesai','Arahkan keluar']);
+  });
+  var w=F.tickets.filter(function(k){ return k.status===ST.WAIT; }).length;
+  if(w) out.push([w+' truk menunggu dock','Siap, jaga antrean']);
+  return out;
+}
+/* lapor lewat HT ke Danru tanpa harus berpapasan */
+var HT={jeda:40,o:null}, HT_LAMA=6.4;
+function laporanHT(){
+  var s=faktaGudang();
+  if(HUJAN.lv) s.push(['Hujan, jalur licin','Pakai jas hujan']);
+  if(hariLibur()) s.push(['Libur, area sepi aman','Tetap cek gembok']);
+  if(malam()) s.push(['Area gelap sudah disenter','Bagus, lanjutkan']);
+  s.push(['Pagar belakang aman','Diterima']);
+  return pick(s);
+}
+function updHT(dt){
+  if(HT.o){
+    HT.o.t+=dt;
+    if(HT.o.t>HT_LAMA||HT.o.p.aksi||HT.o.p.misi||ACARA.obrol||BRIEF.aktif){ HT.o=null; HT.jeda=rnd(50,90); }
+    return;
+  }
+  HT.jeda-=dt; if(HT.jeda>0||ACARA.obrol||BRIEF.aktif||!F.ready) return;
+  var bebas=PTS.filter(function(p){ return !p.aksi&&!p.misi; });
+  if(bebas.length) HT.o={p:pick(bebas),t:0,isi:laporanHT()};
+}
 function updAcara(dt){
+  updHT(dt);
+  if(ACARA.cerita&&(ACARA.cerita.sisa-=dt)<=0) ACARA.cerita=null;
   var o=ACARA.obrol, A=PTS[0], B=PTS[1];
   if(F.ready) bagiTugas();
   ACARA.aturJeda-=dt;
@@ -1232,13 +1332,13 @@ function updAcara(dt){
     o.t+=dt;
     var vx=B.x-A.x, vy=B.y-A.y, d=Math.hypot(vx,vy)||1;
     if(o.fase==='dekat'){
-      if(d<1.9){ o.fase='ngobrol'; o.t=0; A.mv=B.mv=false; }
+      if(d<1.9){ o.fase='ngobrol'; o.t=0; o.awal=ACARA.cerita?ACARA.cerita.idx:(Math.random()<.5?1:0); o.baris=pilihDialog(); A.mv=B.mv=false; }
       else if(o.t>90){ selesaiObrol(); }
       return;
     }
     A.dx=vx/d; A.dy=vy/d; B.dx=-A.dx; B.dy=-A.dy; A.mv=B.mv=false; A.tos=B.tos=false;
-    if(o.t>6){ A.tos=B.tos=true; if(d>1.25){ A.x+=A.dx*.4*dt; A.y+=A.dy*.4*dt; } }
-    if(o.t>7.8) selesaiObrol();
+    if(o.t>6.8){ A.tos=B.tos=true; if(d>1.25){ A.x+=A.dx*.4*dt; A.y+=A.dy*.4*dt; } }
+    if(o.t>8.6) selesaiObrol();
     return;
   }
   ACARA.jeda-=dt; if(ACARA.jeda>0) return;
@@ -1289,9 +1389,10 @@ function jalanMisi(PT,dt){
 function teksAcara(){
   var o=ACARA.obrol, out=[];
   if(o&&o.fase!=='dekat'){
-    var k=o.t<1.6?[0,'Aman, Pak?']:o.t<3.1?[1,'Aman terkendali']:o.t<4.6?[0,'Kopi nanti ya']:o.t<6?[1,'Siap!']:[0,'Tos!'];
-    out.push([PTS[k[0]],k[1]]);
+    var i=Math.min(4,Math.floor(o.t/1.7));
+    out.push([PTS[(o.awal+i)%2],o.baris[i]]);
   }
+  if(HT.o) out.push([HT.o.p,HT.o.t<3.2?'HT: Danru, '+HT.o.isi[0]:'Danru: '+HT.o.isi[1]]);
   PTS.forEach(function(p){
     var m=p.misi; if(!m||m.fase!=='aksi') return; var t=m.t, s='';
     if(m.jenis==='kopi') s=t<3.6?'Ngopi dulu':(t<6.6?'Hoaaam\u2026':'Lanjut jaga');
