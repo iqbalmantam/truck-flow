@@ -2040,7 +2040,10 @@ var SHIFTS=[
   {n:12, masuk:[16.5*3600,17*3600], pulang:[25*3600,25.5*3600], lembur:4},
   // Shift 3 (Unilever): hari = 0 Minggu ... 6 Sabtu
   {n:6, masuk:[.5*3600,3600],       pulang:[9*3600,9.5*3600],   hari:[1,2,3,4,5]},
-  {n:6, masuk:[15.5*3600,16*3600],  pulang:[20*3600,20.5*3600], hari:[6]}
+  {n:6, masuk:[15.5*3600,16*3600],  pulang:[20*3600,20.5*3600], hari:[6]},
+  // security: danru + 8 anggota per regu, datang sebelum briefing 08:00 / 20:00, pulang setelah serah terima
+  {n:9, masuk:[7.5*3600,7.9*3600],   pulang:[20.2*3600,20.5*3600], sec:true},
+  {n:9, masuk:[19.5*3600,19.9*3600], pulang:[32.2*3600,32.5*3600], sec:true}
 ];
 /* lembur: jumlah motor yang tetap parkir selama masih ada truk di lokasi, paling lama sampai jam ini */
 var LEMBUR_SAMPAI=8*3600;
@@ -2053,12 +2056,12 @@ var MOTO_AISLE=39.7, MOTO_SPD=6.5, JALAN_SPD=2.6, SHIFT_BIKES=[], motoGap=0, mot
   SHIFTS.forEach(function(sh,si){
     function jam(w,i){ var step=(w[1]-w[0]-60)/sh.n; return w[0]+i*step+(hashStr('m'+si+'-'+i+'-'+w[0])%100)/100*step*.6; }
     for(var i=0;i<sh.n;i++,no++){
-      var slot=(no*17+5)%46, x=52.1+(slot%23)*.65, y=MOTO_ROW[slot<23?0:1];
+      var slot=(no*17+5)%56, x=52.1+(slot%28)*.54, y=MOTO_ROW[slot<28?0:1];
       // jalan raya -> gerbang -> lorong di antara truk dan baris motor -> petak
       var rt=mkRoute(sampleRoute([[SPAWN_X,ROAD_Y],[GATE_IN,ROAD_Y],[GATE_IN,39],[50.2,39],[51.6,MOTO_AISLE],[x,MOTO_AISLE],[x,y]],1.2));
       // jalan kaki: petak motor -> lorong -> lurus ke pintu kantor
-      var kaki=mkRoute(cleanPts([[x,y],[x,MOTO_AISLE],[PINTU[0],MOTO_AISLE],PINTU]));
-      SHIFT_BIKES.push({kaki:kaki,u:0,walk:null,shift:si+1,hari:sh.hari,x:x,y:y,sx:x,sy:y,h:-Math.PI/2,rt:rt,s:0,st:'out',wait:0,c:MOTO_COL[(no*7)%MOTO_COL.length],in:jam(sh.masuk,i),outAt:jam(sh.pulang,i),lembur:i>=sh.n-(sh.lembur||0)});
+      var kaki=mkRoute(cleanPts(sh.sec?[[x,y],[x,MOTO_AISLE],[45,MOTO_AISLE],[42.4,40]]:[[x,y],[x,MOTO_AISLE],[PINTU[0],MOTO_AISLE],PINTU]));   // security jalan ke pos
+      SHIFT_BIKES.push({sec:!!sh.sec,kaki:kaki,u:0,walk:null,shift:si+1,hari:sh.hari,x:x,y:y,sx:x,sy:y,h:-Math.PI/2,rt:rt,s:0,st:'out',wait:0,c:MOTO_COL[(no*7)%MOTO_COL.length],in:jam(sh.masuk,i),outAt:jam(sh.pulang,i),lembur:i>=sh.n-(sh.lembur||0)});
     }
   });
 })();
@@ -2111,7 +2114,7 @@ function updWalk(b,dt){
 }
 function drawKaryawan(b){
   var w=b.walk;
-  drawPerson({x:w.x,y:w.y,dx:w.dx,dy:w.dy,mv:w.mv,ph:w.ph,top:col(KAOS,1),pants:'rgb(36,44,58)'});
+  drawPerson({x:w.x,y:w.y,dx:w.dx,dy:w.dy,mv:w.mv,ph:w.ph,top:b.sec?'rgb(30,46,92)':col(KAOS,1),cap:b.sec?'rgb(16,20,34)':null,pants:b.sec?'rgb(22,28,46)':'rgb(36,44,58)'});
   var h=P(w.x-w.dy*.55,w.y+w.dx*.55,.95); ctx.fillStyle=col(b.c,1.1); ctx.beginPath(); ctx.arc(h[0],h[1],Math.max(1.2,S*.2),0,7); ctx.fill();   // helm motor ditenteng
 }
 function drawBike(b){
